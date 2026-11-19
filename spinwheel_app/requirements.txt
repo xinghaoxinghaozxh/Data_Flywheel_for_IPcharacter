@@ -1,0 +1,11 @@
+# 必需
+flask>=3.0
+requests>=2.28
+pillow>=9.0
+openpyxl>=3.0
+
+# 读 .xls（旧版 Excel）时需要；不跑 .xls 可以不装
+xlrd>=2.0
+
+# 可选：装了就用独立桌面窗口，没装则自动用系统浏览器打开
+pywebview>=4.4

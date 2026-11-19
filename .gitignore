@@ -1,0 +1,45 @@
+# ---- 构建产物（体积大，不随仓库走）----
+release/
+dist/
+build/
+_pyi_build*/
+_pyi_build_spin/
+_pyi_build_multi/
+*.spec
+*.exe
+*.pkg
+*.pyz
+
+# ---- 运行时依赖：ffmpeg 100MB，自行下载后放到 spinwheel_app/bin/ ----
+spinwheel_app/bin/
+_ffmpeg_dl/
+*.zip
+
+# ---- 临时脚本、测试产物、截图、日志（只匹配根目录，别误伤 __init__.py）----
+/_*/
+/_*
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.png
+*.jpg
+*.jpeg
+*.xlsx
+*.csv
+*.json
+
+# ---- 备份与本机配置 ----
+*.bak
+*.bak_*
+config.json
+.env
+
+# ---- 本地工具状态（WorkBuddy 的会话记忆，不进仓库）----
+.workbuddy/
+
+# ---- 编辑器 ----
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
