@@ -1831,7 +1831,14 @@ def task_brief(t):
         out["total"] = sampled
         out["done"] = marked
         out["stage"] = ev.get("stage") or "idle"
-        out["status"] = "ready" if ev.get("stage") == "ready" else (m.get("status") or "preparing")
+        # 所有子任务都点过「评测完成」就是整体完成；重启后没加载清单时退回 meta 里的状态
+        all_done = bool(groups) and done_groups == len(groups)
+        if all_done:
+            out["status"] = "done"
+        elif groups:
+            out["status"] = "ready" if ev.get("stage") == "ready" else (m.get("status") or "preparing")
+        else:
+            out["status"] = m.get("status") or "ready"
         out["summary"] = {"组数": len(groups), "完成组": done_groups,
                           "图片失败": ev.get("probe_fail") or 0}
         out["probe_done"] = ev.get("probe_done") or 0
@@ -3407,6 +3414,22 @@ def api_review_mark():
         return jsonify({"ok": False, "msg": "这一行不在本次结果里"})
 
     res = results[row]
+
+    # 核验模式的「人工纠错」：直接记一个判定。
+    # 之前这里只写了多角色的增删/改名，判定请求被当成非法操作退回，
+    # 前端只在本地改了颜色，一刷新/写入就全变回 AI 判定（用户踩到的就是这个）。
+    v = str(d.get("verdict") or "").strip()
+    if v:
+        if v not in VERDICTS:
+            return jsonify({"ok": False, "msg": "判定只能是 正确 / 错例 / 无法判定"})
+        if LAST.get("mode") == "multi":
+            return jsonify({"ok": False, "msg": "多角色任务用增删 / 改名纠错，没有判定选项"})
+        with LOCK:
+            REVIEW[row] = v
+        _save_mark(row, v)
+        _t, fixed = _review_stats()
+        return jsonify({"ok": True, "fixed": fixed})
+
     roles = res.get("roles") or []
     if not roles:
         return jsonify({"ok": False, "msg": "这一行没有识别结果"})
@@ -3714,7 +3737,10 @@ def _open_ui(url):
 # 界面开着时前端会不停请求 /api/status 当心跳。超过这个秒数没动静就认为界面没了。
 # 正常关窗口是靠前端的告别信号（几秒内就退），这个超时只是兜底（比如页面崩了、
 # 进程被强杀）。所以留得很宽——浏览器会把后台/最小化窗口的定时器限流到大约每分钟一次。
-UI_IDLE_LIMIT = 180
+# 界面多久没心跳才认定"人走了、界面也没了"。
+# 这个值只做兜底（浏览器崩溃没发出关闭信号的情况）——正常关窗口会发 bye，
+# 6 秒后就退出，不靠它。原来设 180 秒，用户切去别的软件三分钟回来软件就没了。
+UI_IDLE_LIMIT = 1800
 # 界面一直连不上时的两级兜底：先用默认浏览器再开一次，再不行就弹窗报地址
 UI_RETRY_OPEN = 30          # 第几秒换默认浏览器再试一次
 UI_GIVE_UP = 90             # 第几秒弹窗把地址告诉用户
@@ -3730,8 +3756,18 @@ def _serve_until_idle(url):
     t_start = time.time()
     retried = False
     warned = False
+    prev_tick = time.time()
     while True:
         time.sleep(2)
+        now_tick = time.time()
+        gap = now_tick - prev_tick
+        prev_tick = now_tick
+        # 这一跳远超 2 秒，说明整台机器睡过 / 进程被挂起过。
+        # 醒来时 last_seen 还停在睡前，不能当成"用户关了界面"，否则一唤醒就自杀。
+        if gap > 120:
+            UISTATE["last_seen"] = now_tick
+            print("检测到系统休眠/挂起约 %d 秒，已重置心跳，程序继续运行。" % int(gap))
+            continue
         seen = UISTATE.get("last_seen") or 0
         bye = UISTATE.get("bye_at") or 0
         # 正在跑、或还有排在队里的任务 → 绝不退出
@@ -4609,7 +4645,27 @@ def _acc_load(t):
         except Exception:
             pass
 
+    # 先挂到 eval 上再落盘：_acc_save_sample 读的是 ev["groups"]，
+    # 顺序反了会把清单写成空数组（真踩过，等于清空用户的抽样数据）
     ev["groups"] = groups
+
+    # 老任务里命中 0 条的组，打开时补齐成「已完成」（否则永远卡在待标注）
+    fixed = False
+    for g in groups:
+        if not g.get("items") and not g.get("done"):
+            g["done"] = True
+            g["result"] = _acc_result(g)
+            g["empty"] = True
+            fixed = True
+        elif g.get("done") and not g.get("result"):
+            g["result"] = _acc_result(g)
+            fixed = True
+    if fixed:
+        try:
+            _acc_save_sample(t)
+        except Exception:
+            pass
+
     ev["stage"] = "ready"
     ev["loaded"] = True
     _acc_reload_row_url(t)
@@ -4688,10 +4744,15 @@ def _acc_prepare(t):
 
             pool = [{"row": r["row"], "url": r["url"]} for r in matched
                     if r["row"] not in sampled_rows]
+            # 命中 0 条（或探图后一张可用图都没有）的组没有可标的东西，
+            # 直接当已完成的空组，别让用户对着空网格点「评测完成」
+            empty = not picked
             groups.append({
                 "gi": gi, "rule": p["rule"], "label": p["label"], "hit": hit,
-                "items": picked, "pool": pool, "done": False, "remark": "",
-                "result": None, "probe_fail": 0,
+                "items": picked, "pool": pool,
+                "done": empty, "remark": "",
+                "result": _acc_result({"items": []}) if empty else None,
+                "probe_fail": 0, "empty": empty,
             })
             # 每做完一组就落盘，中途取消也能保留已抽好的组
             ev["groups"] = groups
@@ -4706,15 +4767,22 @@ def _acc_prepare(t):
         _acc_reload_row_url(t)
 
         sampled = sum(len(g["items"]) for g in groups)
+        done_groups = sum(1 for g in groups if g.get("done"))
+        all_done = bool(groups) and done_groups == len(groups)
         t.state.update({
             "stage": "ready",
-            "message": "抽样完成，可以开始标注",
+            "message": ("全部子任务都没有命中数据，评测已自动完成" if all_done
+                        else "抽样完成，可以开始标注"),
             "total": sampled,
             "done": 0,
-            "summary": {"组数": len(groups), "完成组": 0, "图片失败": probe_fail},
+            "summary": {"组数": len(groups), "完成组": done_groups, "图片失败": probe_fail},
         })
-        t.meta.update({"status": "ready", "stage": "ready",
-                       "message": "抽样完成，可以开始标注"})
+        t.meta.update({"status": "done" if all_done else "ready",
+                       "stage": "ready",
+                       "message": ("全部子任务都没有命中数据，评测已自动完成" if all_done
+                                   else "抽样完成，可以开始标注")})
+        if all_done:
+            t.meta["finished_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         _save_meta(t)
         try:
             log("抽样完成：%d 组 / %d 张，探图失败 %d 张（已自动补抽）"
@@ -4762,6 +4830,7 @@ def _acc_group_view(g):
         "gi": g["gi"], "rule": g["rule"], "label": g["label"], "hit": g.get("hit", 0),
         "done": bool(g.get("done")), "remark": g.get("remark") or "",
         "result": g.get("result"), "probe_fail": g.get("probe_fail") or 0,
+        "empty": bool(g.get("empty")) or not (g.get("items") or []),
         "items": [{"row": it["row"], "anno": it.get("anno")} for it in g.get("items") or []],
     }
 
@@ -4904,10 +4973,19 @@ def api_eval_complete():
     g["done"] = True
     g["result"] = _acc_result(g)
     _acc_save_state(t)
-    t.state.update({"summary": {"组数": len(groups),
-                                "完成组": sum(1 for x in groups if x.get("done")),
+    done_groups = sum(1 for x in groups if x.get("done"))
+    t.state.update({"summary": {"组数": len(groups), "完成组": done_groups,
                                 "图片失败": t.eval.get("probe_fail") or 0}})
     _sync_meta(t)
+    # 全部完成 → 任务状态落成「已完成」，列表和重启后都一致
+    if done_groups == len(groups):
+        t.meta["status"] = "done"
+        t.meta["message"] = "评测完成"
+        if not t.meta.get("finished_at"):
+            t.meta["finished_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    else:
+        t.meta["status"] = "ready"
+        t.meta["message"] = "待标注"
     _save_meta(t)
     return jsonify({"ok": True, "group": _acc_group_view(g),
                     "totals": {"done_groups": sum(1 for x in groups if x.get("done")),
@@ -5679,7 +5757,8 @@ def api_eval_convert():
     if mode not in ("verify", "multi"):
         return jsonify({"ok": False, "msg": "任务类型只能是角色IP核验或多角色标注"})
     if not CONFIG.get("api_key"):
-        return jsonify({"ok": False, "msg": "请先在「设置」里填 API Key，再创建 AI 标注任务"})
+        return jsonify({"ok": False, "need_key": True,
+                        "msg": "还没配置模型接口，先填一下 API Key"})
     if not t.eval.get("groups"):
         _acc_load(t)
     groups = t.eval.get("groups") or []

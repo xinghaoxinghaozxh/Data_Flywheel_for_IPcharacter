@@ -162,6 +162,11 @@ function itemHtml(t) {
 }
 function renderPane() {
   $('win').classList.toggle('no-pane', RAIL === 'settings');
+  // 新建任务时左栏只有五个入口，搜索框没有可搜的东西，直接收起来
+  const head = document.querySelector('.pane-head');
+  if (head) head.style.display = (RAIL === 'new') ? 'none' : '';
+  const sc = $('paneBody');
+  if (sc) sc.style.paddingTop = (RAIL === 'new') ? '12px' : '';
   const dot = $('railDot');
   if (dot) dot.style.display = TASKS.some(t => t.status === 'running' || t.status === 'queued') ? '' : 'none';
   if (RAIL === 'settings') {
@@ -174,15 +179,15 @@ function renderPane() {
   if (RAIL === 'new') {
     h += '<div class="sec">选择任务类型</div>';
     h += '<div class="newentry" onclick="newTask(\'verify\')"><div class="av verify">' + ic('shield')
-      + '</div><div><div class="tt">角色 IP 核验' + aiTag('verify') + '</div><div class="dd">判断图里角色是不是标签说的那个<br>输出 正确 / 错例 / 存疑</div></div></div>';
+      + '</div><div><div class="tt">角色 IP 核验' + aiTag('verify') + '</div><div class="dd">判断角色与标签是否一致</div></div></div>';
     h += '<div class="newentry" onclick="newTask(\'multi\')"><div class="av multi">' + ic('tags')
-      + '</div><div><div class="tt">多角色标注' + aiTag('multi') + '</div><div class="dd">列出图里全部角色，一张图多个标签<br>只增量打标，不判对错</div></div></div>';
+      + '</div><div><div class="tt">多角色标注' + aiTag('multi') + '</div><div class="dd">列出图中全部可收录角色</div></div></div>';
     h += '<div class="newentry" onclick="newTask(\'frame\')"><div class="av frame">' + ic('film')
-      + '</div><div><div class="tt">视频截帧</div><div class="dd">按标签批量截视频帧<br>相同标签的图片进同一个文件夹</div></div></div>';
+      + '</div><div><div class="tt">视频截帧</div><div class="dd">按标签批量截取视频帧</div></div></div>';
     h += '<div class="newentry" onclick="newTask(\'acc\')"><div class="av acc">' + ic('target')
-      + '</div><div><div class="tt">人工评测</div><div class="dd">按规则号抽样，人工逐张判对错<br>直接算出每个标签的准确率</div></div></div>';
+      + '</div><div><div class="tt">人工评测</div><div class="dd">抽样人工判对错，算准确率</div></div></div>';
     h += '<div class="newentry" onclick="newTask(\'crawl\')"><div class="av crawl">' + ic('search')
-      + '</div><div><div class="tt">图片搜索下载</div><div class="dd">按角色名批量搜图下载<br>每个角色一个文件夹</div></div></div>';
+      + '</div><div><div class="tt">图片搜索下载</div><div class="dd">按角色名搜图下载</div></div></div>';
     $('footTxt').textContent = '任务自动排队执行';
   } else {
     const list = TASKS.filter(t => !q || (t.name || '').toLowerCase().includes(q)
@@ -273,22 +278,22 @@ function homeHtml() {
   return '<div class="wrap"><div class="hero">'
     + '<div class="logo">' + ic('wheel') + '</div>'
     + '<h1>版权 IP 数据飞轮</h1>'
-    + '<p>核验、标注、截帧、评测、搜图、导出，一个地方跑完；任务排队执行，结果随时可查。</p>'
+
     + '<div class="pick five">'
     + '<div class="pcard v" onclick="newTask(\'verify\')"><div class="picon">' + ic('shield') + '</div>'
-    + '<b>角色 IP 核验' + aiTag('verify') + '</b><p>判断图里的角色是不是初始标签说的那个，输出「正确 / 错例 / 存疑」，用来评估召回质量。</p>'
+    + '<b>角色 IP 核验' + aiTag('verify') + '</b><p>白样本标注工具，AI判断图片中角色与初始标签所指角色是否一致，看重“错例的准确率”，用来获取易误杀白样本</p>'
     + '<div class="go">新建核验任务 ›</div></div>'
     + '<div class="pcard m" onclick="newTask(\'multi\')"><div class="picon">' + ic('tags') + '</div>'
-    + '<b>多角色标注' + aiTag('multi') + '</b><p>让模型列出图里全部可收录角色，一张图打多个标签；只做增量，不判初始标签对错。</p>'
+    + '<b>多角色标注' + aiTag('multi') + '</b><p>黑样本标注工具，AI标注单张图片中的多个版权角色，用来获取多标签的黑样本</p>'
     + '<div class="go">新建标注任务 ›</div></div>'
     + '<div class="pcard f" onclick="newTask(\'frame\')"><div class="picon">' + ic('film') + '</div>'
-    + '<b>视频截帧</b><p>按标签批量截视频帧，每行一个链接，相同标签的图片自动存进同一个文件夹。</p>'
+    + '<b>视频截帧</b><p>黑样本获取工具，用ffmpeg对视频链接进行定时截帧，用来获取原始作品里的真实黑样本</p>'
     + '<div class="go">新建截帧任务 ›</div></div>'
     + '<div class="pcard o" onclick="newTask(\'acc\')"><div class="picon">' + ic('target') + '</div>'
-    + '<b>人工评测</b><p>按规则号抽样，人工判对错，直接算准确率。</p>'
+    + '<b>人工评测</b><p>标注辅助工具，帮助完成评测过程中的数据分类、抽样、过程记录、结果计算等工作</p>'
     + '<div class="go">新建评测任务 ›</div></div>'
     + '<div class="pcard c" onclick="newTask(\'crawl\')"><div class="picon">' + ic('search') + '</div>'
-    + '<b>图片搜索下载</b><p>输入角色名，从百度 / 必应搜图下载，按角色分文件夹。</p>'
+    + '<b>图片搜索下载</b><p>黑样本获取工具，搜索引擎关键词爬取，用来获取百度/bing中的真实样本</p>'
     + '<div class="go">新建搜索任务 ›</div></div></div></div>'
     + '<div class="recent"><div class="h3">' + ic('clock') + '最近任务</div><div class="card">'
     + (TASKS.length ? TASKS.slice(0, 4).map(t =>
@@ -332,16 +337,17 @@ function newTask(mode) {
   loadTasks();
   if (mode === 'frame') renderFrameState();
 }
+function flowChips(inf) {
+  return inf.steps.map((s, i) =>
+    '<span class="fchip"><i>' + (i + 1) + '</i>' + s[0] + '</span>').join('<span class="fcsep">›</span>');
+}
 function uploadHtml() {
   if (UPLOAD_MODE === 'crawl') return crawlUploadHtml();
   if (UPLOAD_MODE === 'frame') return frameUploadHtml();
   if (UPLOAD_MODE === 'acc') return accUploadHtml();
   const inf = UP_INFO[UPLOAD_MODE] || UP_INFO.multi;
   const v = UPLOAD_MODE === 'verify';
-  const flow = inf.steps.map((s, i) =>
-    '<div class="fstep"><div><span class="fn">' + (i + 1) + '</span>'
-    + '<span class="ft">' + s[0] + '</span></div>'
-    + '<div class="fd">' + s[1] + '</div></div>').join('');
+  const flow = flowChips(inf);
   return '<div class="wrap upload-page" data-mode="' + UPLOAD_MODE + '">'
     + '<div class="phead"><div class="ptitle"><div class="pico">'
     + ic(v ? 'shield' : 'tags') + '</div><div><h1>' + inf.cn + '</h1>'
@@ -349,9 +355,9 @@ function uploadHtml() {
     + '<div class="right"><button class="btn" onclick="goHome()">'
     + ic('back') + '返回</button></div></div>'
     + '<div class="card pad flowbox"><div class="h3">' + ic('chart')
-    + '运行流程 · <span class="fm">' + inf.cn + '</span></div>'
-    + '<div class="flowline">' + flow + '</div>'
-    + '<div class="fnote">任务创建后进入队列，一个跑完接下一个；结果边跑边写，中断了可以从断点继续。</div></div>'
+    + '运行流程</div>'
+    + '<div class="flowline chips">' + flow + '</div>'
+    + '</div>'
     + '<div class="steps"><span>新建任务</span><span>›</span>'
     + '<b>' + inf.cn + '</b><span>›</span><span>选择表格</span></div>'
     + '<div class="drop" id="drop"><div class="di">' + ic('upload') + '</div>'
@@ -474,27 +480,27 @@ function settingsHtml() {
     + '<div class="phead"><h1>设置</h1>'
     + '<span class="sub">模型接口、运行参数与结果目录 · 改完自动保存</span></div>'
     + '<div class="card pad setgroup"><div class="h3">' + ic('chat') + '模型接口</div>'
-    + row('接口地址', '<input class="field" id="sUrl" placeholder="https://.../v1/chat/completions"' + ch + '>')
-    + row('模型名', '<input class="field" id="sModel" placeholder="gpt-4.1"' + ch + '>')
-    + row('API Key', '<input class="field" type="password" id="sKey" placeholder="sk-..."' + ch + '>',
+    + row('接口地址', '<input class="field" autocomplete="off" id="sUrl" placeholder="https://.../v1/chat/completions"' + ch + '>')
+    + row('模型名', '<input class="field" autocomplete="off" id="sModel" placeholder="gpt-4.1"' + ch + '>')
+    + row('API Key', '<input class="field" autocomplete="off" type="password" id="sKey" placeholder="sk-..."' + ch + '>',
           '只保存在内存里，关掉程序就没了，每次启动重新填；不会写到磁盘上。')
     + '</div>'
     + '<div class="card pad setgroup"><div class="h3">' + ic('sliders') + '运行参数</div>'
-    + row('线程数', '<input class="field" type="number" id="sThreads" min="1" max="32" style="max-width:160px"' + ch + '>',
+    + row('线程数', '<input class="field" autocomplete="off" type="number" id="sThreads" min="1" max="32" style="max-width:160px"' + ch + '>',
           '默认 4。一张图八成时间在等模型回话，调到 8~16 通常快 2~4 倍；出现限流就调小。')
-    + row('图片长边上限', '<input class="field" type="number" id="sEdge" min="0" max="8192" step="128" style="max-width:160px"' + ch + '>',
+    + row('图片长边上限', '<input class="field" autocomplete="off" type="number" id="sEdge" min="0" max="8192" step="128" style="max-width:160px"' + ch + '>',
           '模型侧最多也只用到 2048；填 0 表示不缩放。图片返回 403 / 404 直接跳过。')
     + '</div>'
     + '<div class="card pad setgroup"><div class="h3">' + ic('film') + '视频截帧</div>'
-    + row('截帧间隔', '<input class="field" type="number" id="sFrameInt" min="1" max="3600" style="max-width:160px"' + ch + '>',
+    + row('截帧间隔', '<input class="field" autocomplete="off" type="number" id="sFrameInt" min="1" max="3600" style="max-width:160px"' + ch + '>',
           '默认每 10 秒截 1 帧。新建任务页可以临时改成别的值，只影响那一个任务。')
-    + row('cookies 文件路径', '<input class="field" id="sFrameCookies" placeholder="留空即可（可选）"' + ch + '>',
+    + row('cookies 文件路径', '<input class="field" autocomplete="off" id="sFrameCookies" placeholder="留空即可（可选）"' + ch + '>',
           '只有 B 站会员专享 / 番剧 / 地区限制链接才用得上。把浏览器导出的 cookies.txt 完整路径粘进来；'
           + '公开视频留空就能正常截，文件会过期，过期后重新导出即可。')
     + '<div class="tiny" style="padding:2px 0 4px 136px">并发固定为 1，ffmpeg 已随软件打包，无需单独安装或设置。</div>'
     + '</div>'
     + '<div class="card pad setgroup"><div class="h3">' + ic('folder') + '结果目录</div>'
-    + row('默认输出文件夹', '<input class="field" id="sRoot" '
+    + row('默认输出文件夹', '<input class="field" autocomplete="off" id="sRoot" '
       + 'placeholder="粘贴一个文件夹路径"' + ch + '>',
       '把文件夹完整路径粘贴进来（例如 C:\\Users\\EDY\\Documents\\版权IP数据飞轮），改完自动保存。'
       + '每个任务在里面一个文件夹（日期 + 任务类型），源表副本、结果表、备份都在里面。')
@@ -744,10 +750,8 @@ function renderReview() {
   if (!pane) return;
   const multi = RV.mode === 'multi';
   const tip = multi
-    ? '按初始标签分组列出每张图，AI 识别的角色以<b>标签片</b>显示：点 <b>×</b> 删除（再点 <b>↺</b> 恢复），'
-      + '点 <b>✎</b> 改名——改名会同步该初始标签下所有同名角色；漏识别的用底部输入框补录。<br>'
-      + '改完点右边「写入最终结果列」。'
-    : '按初始标签分组列出每张图，点三个按钮改判定。改完点右边「写入最终结果」。';
+    ? '点标签片 <b>×</b> 删除、<b>↺</b> 恢复、<b>✎</b> 改名（同步同标签同名角色），漏识别的用底部补录'
+    : '点三个按钮改判定，改完写最终结果';
   const n = $('tabRvN');
   if (n) { n.textContent = RV.total || ''; n.style.display = RV.total ? '' : 'none'; }
   let html = '<div class="rvtip">' + tip + '</div>'
@@ -1175,18 +1179,15 @@ function isFrame() {
 /* ---------------- 新建页 ---------------- */
 function frameUploadHtml() {
   const inf = UP_INFO.frame;
-  const flow = inf.steps.map((s, i) =>
-    '<div class="fstep"><div><span class="fn">' + (i + 1) + '</span>'
-    + '<span class="ft">' + s[0] + '</span></div>'
-    + '<div class="fd">' + s[1] + '</div></div>').join('');
+  const flow = flowChips(inf);
   return '<div class="wrap upload-page" data-mode="frame">'
     + '<div class="phead"><div class="ptitle"><div class="pico">' + ic('film') + '</div>'
     + '<div><h1>' + inf.cn + '</h1><span class="sub">' + inf.intro + '</span></div></div>'
     + '<div class="right"><button class="btn" onclick="goHome()">' + ic('back') + '返回</button></div></div>'
     + '<div class="card pad flowbox"><div class="h3">' + ic('chart')
-    + '运行流程 · <span class="fm">' + inf.cn + '</span></div>'
-    + '<div class="flowline">' + flow + '</div>'
-    + '<div class="fnote">任务创建后进入队列，一个跑完接下一个；结果边跑边写，中断了可以从断点继续。</div></div>'
+    + '运行流程</div>'
+    + '<div class="flowline chips">' + flow + '</div>'
+    + '</div>'
     + '<div class="steps"><span>新建任务</span><span>›</span><b>视频截帧</b><span>›</span><span>填写清单</span></div>'
     + '<div class="card pad"><div class="h3">' + ic('file') + '输入清单</div>'
     + '<div class="inbar"><button class="btn sm" onclick="framePickTable()">' + ic('upload') + '导入表格</button>'
@@ -1195,8 +1196,7 @@ function frameUploadHtml() {
     + '<textarea class="txtbox" id="txt" spellcheck="false" oninput="frameOnText(this)" '
     + 'onkeydown="frameTabKey(event, this)" '
     + 'placeholder="动漫角色：东映：龙珠：孙悟空&#9;https://www.bilibili.com/video/BV..."></textarea>'
-    + '<div class="txthint">每行一个子任务：<b>标签名称</b> 和 <b>视频链接</b> 之间用 <code>Tab</code> 分隔；'
-    + '相同标签名称自动归为一组，图片存进以标签名命名的同一个文件夹。一次最多 <b>50</b> 行。</div>'
+    + '<div class="txthint">每行：<b>标签名称</b> <code>Tab</code> <b>视频链接</b>，最多 50 行</div>'
     + '<div id="lineErr"></div><div id="tableInfo"></div></div>'
     + '<div class="card pad" style="margin-top:14px"><div class="h3">' + ic('folder') + '分组预览</div>'
     + '<div class="grpview" id="gview"></div></div>'
@@ -1204,8 +1204,7 @@ function frameUploadHtml() {
     + ic('play') + inf.go + '</button>'
     + '<span class="intbox">截帧间隔 <input type="number" id="fInterval" min="1" max="3600" value="'
     + FRAME_INTERVAL + '"> 秒 / 帧</span>'
-    + '<span class="tiny" id="goHint">一次提交 = 一个任务，自动排队</span></div>'
-    + '<div class="tiny" style="margin-top:10px">默认值在设置里改，这里可以临时覆盖本任务；并发固定为 1，不用设置。</div></div>';
+    + '<span class="tiny" id="goHint"></span></div>';
 }
 
 /* Tab 是分隔符，不是「跳到下一个输入框」 */
@@ -1374,10 +1373,7 @@ function frameVisibleItems() {
 }
 function frameWallHtml() {
   const n = frameVisibleItems().length, sn = FW.sel.size;
-  const tip = '按标签分类展示这个任务产出的全部图片。<b>点缩略图任意位置</b>勾选或取消，'
-    + '<b>点下方的图片信息文字</b>看大图和详细信息；'
-    + '用「全选」一次选中当前显示的所有图片，再点「批量删除」；删除前会二次确认，'
-    + '只删本任务输出目录里的图片，不会动其他文件夹。';
+  const tip = '点缩略图勾选，点下方文件名看大图；全选后可批量删除';
   let h = '<div class="rvtip">' + tip + '</div><div class="rvtools">'
     + '<span class="badge f">视频截帧</span>'
     + '<div class="seg"><button class="' + (FW.scope === 'all' ? 'on' : '')
@@ -1596,25 +1592,21 @@ const CRAWL_DEMO = [
 
 function crawlUploadHtml() {
   const inf = UP_INFO.crawl;
-  const flow = inf.steps.map((s, i) =>
-    '<div class="fstep"><div><span class="fn">' + (i + 1) + '</span>'
-    + '<span class="ft">' + s[0] + '</span></div>'
-    + '<div class="fd">' + s[1] + '</div></div>').join('');
+  const flow = flowChips(inf);
   return '<div class="wrap upload-page crawl-page" data-mode="crawl">'
     + '<div class="phead"><div class="ptitle"><div class="pico">' + ic('search') + '</div>'
     + '<div><h1>图片搜索下载' + aiTag('crawl') + '</h1><span class="sub">' + inf.intro + '</span></div></div>'
     + '<div class="right"><button class="btn" onclick="goHome()">' + ic('back') + '返回</button></div></div>'
     + '<div class="card pad flowbox"><div class="h3">' + ic('chart')
-    + '运行流程 · <span class="fm">图片搜索下载</span></div>'
-    + '<div class="flowline">' + flow + '</div>'
-    + '<div class="fnote">搜图和下载都走网络，速度取决于引擎响应；某个关键词拿不到图会继续试下一个，不影响其他角色。</div></div>'
+    + '运行流程</div>'
+    + '<div class="flowline chips">' + flow + '</div>'
+    + '</div>'
     + nameBoxHtml()
     + '<div class="card pad" style="margin-bottom:16px"><div class="h3">' + ic('search')
     + ' 角色清单 <span class="tiny" style="font-weight:400">（每行一个：角色名 | 作品名 | 原名）</span></div>'
     + '<textarea class="clist" id="crawlRoles" spellcheck="false" oninput="crawlRoleInput()" '
     + 'placeholder="孙悟空 | 龙珠 | Son Goku&#10;艾莎 | 冰雪奇缘 | Elsa&#10;蓝妹妹 | 蓝精灵"></textarea>'
-    + '<div class="clcnt"><span id="crawlRoleN">已识别：<b>0</b> 个角色</span>'
-    + '<span>上限 50 个角色</span>'
+    + '<div class="clcnt"><span id="crawlRoleN"><b>0</b> / 50 角色</span>'
     + '<span class="accpick">每角色数量 <select id="crawlTarget" onchange="crawlTargetChange()">'
     + '<option value="10">10 张</option><option value="20" selected>20 张</option>'
     + '<option value="50">50 张</option><option value="100">100 张</option>'
@@ -1628,14 +1620,12 @@ function crawlUploadHtml() {
     + '<button class="btn sm ghost" onclick="crawlClear()">清空</button>'
     + '<span class="tiny" style="margin-left:8px">表格列名：角色名称 / 作品名称 / 角色原名 / 数量（可选）</span></div></div>'
     + '<div class="card pad" id="kwCard" style="margin-bottom:16px;display:none">'
-    + '<div class="h3">' + ic('tags') + '关键词与配额 <span class="tiny" style="font-weight:400">'
-    + '（角色清单变化时自动生成，关键词、引擎、配额都能改）</span></div>'
-    + '<div class="tiny">百度走中文词、必应走角色原名；每个引擎的配额默认按 30% / 20% / 20% / 15% / 15% 往下分。</div>'
+    + '<div class="h3">' + ic('tags') + '关键词与配额'
+    + '<span class="tiny" style="font-weight:400;margin-left:auto">词 / 引擎 / 配额都可改</span></div>'
     + '<div class="kwgrid" id="kwBox"></div></div>'
     + '<div class="actbar"><button class="btn pri" id="btnGo" disabled onclick="startCrawlTask()">'
     + ic('play') + '开始搜索下载</button>'
-    + '<span class="tiny" id="goHint">先填角色清单</span></div>'
-    + '<div class="tiny" style="margin-top:10px">图片边下边存进各自角色的文件夹；中断后再跑，已下载过的链接会跳过。</div></div>';
+    + '<span class="tiny" id="goHint">先填角色清单</span></div></div>';
 }
 
 function crawlParseRows() {
@@ -1654,7 +1644,7 @@ function crawlParseRows() {
 function crawlRoleInput() {
   const n = crawlParseRows().length, el = $('crawlRoleN');
   if (el) {
-    el.innerHTML = '已识别：<b>' + n + '</b> 个角色';
+    el.innerHTML = '<b>' + n + '</b> / 50 角色';
     el.parentNode.classList.toggle('over', n > 50);
   }
   const b = $('btnGo');
@@ -1882,7 +1872,7 @@ function renderCrawlProgress() {
   pane.innerHTML = '<div class="card pad"><div class="pmeta"><span>' + esc(s.message || '') + '</span>'
     + '<span><b>' + pct + '%</b> · ' + done + ' / ' + total + ' 张</span></div>'
     + '<div class="pbar"><i style="width:' + pct + '%"></i></div>'
-    + '<div class="tiny">图片边下边存进各自角色的文件夹；中断后重跑会跳过已下载的链接。</div></div>'
+    + '</div>'
     + '<div class="stats">'
     + '<div class="stat"><div class="v">' + roles.length + '</div><div class="k">角色数</div></div>'
     + '<div class="stat g"><div class="v">' + doneRoles + '</div><div class="k">已完成角色</div></div>'
@@ -1917,10 +1907,7 @@ function renderCrawlWall() {
     pane.innerHTML = '<div class="card pad"><div class="tiny">还没有下载到图片</div></div>';
     return;
   }
-  let h = '<div class="rvtip">' + ic('alert') + ' 按角色分组展示下载到的图片。'
-    + '<b>点缩略图任意位置</b>勾选或取消，<b>点下方文件名</b>看大图；'
-    + '勾选后点「批量删除」删掉不相关、多人同框或明显重复的图。<br>'
-    + '删除只会删掉本任务输出文件夹里的图。</div>'
+  let h = '<div class="rvtip">' + ic('alert') + ' 点缩略图勾选，点文件名看大图；勾选后可批量删除</div>'
     + '<div class="rvtools"><span class="badge c">图片搜索下载</span>'
     + '<span class="tiny">已选 <b id="crawlSelN" style="color:var(--crawl-d)">' + CW.sel.size + '</b> 张</span>'
     + '<span style="flex:1"></span>'
@@ -2023,7 +2010,7 @@ function renderCrawlResult() {
     + '<td class="num">' + (s.failed || 0) + '</td><td>—</td>'
     + '<td>' + (failedRoles.length ? failedRoles.length + ' 个角色失败'
         : (done < total ? '未满目标 ' + (total - done) + ' 张' : '全部完成')) + '</td></tr></tfoot></table></div>'
-    + '<div class="accnote">已下载按「成功转成 JPG 并落盘」计算；来源分布是该角色在百度 / 必应各拿到多少张。</div></div>'
+    + '</div>'
     + '<div class="card pad"><div class="h3">' + ic('folder') + '输出</div>'
     + '<div class="filecard"><div class="fileic" style="background:var(--crawl-bg);color:var(--crawl-d)">'
     + ic('folder') + '</div><div class="filemeta"><div class="n">每个角色一个文件夹</div>'
@@ -2203,12 +2190,15 @@ async function convCreate() {
     picks.push({ gi: i, count: CONV.mode === 'multi' ? 0 : (CONV.qty[i] || 0) });
   });
   if (!picks.length) { toast('没有可创建的数据', true); return; }
-  const name = (($('cvName') || {}).value || '').trim();
+  // 没手动改过名字就不传，交给后端按「日期 + 类型」自动命名（重名会自动加序号）
+  const rawName = (($('cvName') || {}).value || '').trim();
+  const name = CONV.nameTouched ? rawName : '';
   const btn = $('cvGo');
   if (btn) { btn.disabled = true; btn.textContent = '正在创建…'; }
   const r = await jpost('/api/eval/convert',
     { task: CUR, mode: CONV.mode, name: name, picks: picks });
   if (btn) { btn.disabled = false; }
+  if (!r.ok && r.need_key) { openKeyDlg(); return; }
   if (!r.ok) { toast(r.msg || '创建失败', true); return; }
   convClose();
   toast('已创建「' + r.id + '」· ' + (r.total || 0).toLocaleString() + ' 条，可在左侧任务列表查看');
@@ -2216,8 +2206,56 @@ async function convCreate() {
 }
 
 
+
+/* ---------- 快捷配置模型接口 ---------- */
+function openKeyDlg() {
+  $('keyMask').classList.add('on');
+  api('/api/config').then(c => {
+    if (!c) return;
+    $('kUrl').value = c.api_url || '';
+    $('kModel').value = c.model || '';
+    $('kKey').value = '';
+    setTimeout(() => { const e = $('kKey'); if (e) e.focus(); }, 80);
+  });
+}
+function closeKeyDlg() { $('keyMask').classList.remove('on'); }
+async function saveKeyConfig() {
+  const key = (($('kKey') || {}).value || '').trim();
+  if (!key) { toast('先把 API Key 填上', true); return; }
+  const btn = $('kSave');
+  if (btn) btn.disabled = true;
+  const r = await jpost('/api/config', {
+    api_url: (($('kUrl') || {}).value || '').trim(),
+    model: (($('kModel') || {}).value || '').trim(),
+    api_key: key
+  });
+  if (btn) btn.disabled = false;
+  if (!r || r.ok === false) { toast((r && r.msg) || '保存失败', true); return; }
+  closeKeyDlg();
+  toast('已保存，继续创建…');
+  convCreate();
+}
+
+/* ---------- 与本地服务的连接状态 ---------- */
+let HEART_FAILS = 0;
+function showOffline(on) {
+  let el = $('offlineBar');
+  if (!el) {
+    if (!on) return;
+    el = document.createElement('div');
+    el.id = 'offlineBar';
+    el.className = 'offline-bar';
+    el.innerHTML = '<span>与本地服务的连接已断开，请重新打开软件</span>'
+      + '<button onclick="location.reload()">重试</button>';
+    document.body.appendChild(el);
+  }
+  el.classList.toggle('on', !!on);
+}
+
 /* ---------------- 启动 ---------------- */
 (async function init() {
+  const qEl = $('q');
+  if (qEl) qEl.value = '';       // 浏览器偶尔会恢复上次输入，这里清一下
   $('fileIn').onchange = () => {
     const f = $('fileIn').files && $('fileIn').files[0];
     if (!f) return;
@@ -2236,9 +2274,18 @@ async function convCreate() {
     openTask(pick.id);
   }
   if (!LIST_POLL) LIST_POLL = setInterval(() => loadTasks(), 6000);
-  setInterval(() => {
-    fetch('/api/status', { headers: CUR ? { 'X-Task-Id': encodeURIComponent(CUR) } : {} }).catch(() => {});
-  }, 5000);
+  const beat = () => fetch('/api/status',
+    { headers: CUR ? { 'X-Task-Id': encodeURIComponent(CUR) } : {} })
+    .then(() => { HEART_FAILS = 0; showOffline(false); })
+    .catch(() => { HEART_FAILS += 1; if (HEART_FAILS >= 3) showOffline(true); });
+  setInterval(beat, 5000);
+  // 切回标签页 / 唤醒屏幕 / 从往返缓存恢复时立刻补一次心跳
+  ['visibilitychange', 'focus', 'pageshow'].forEach(ev => {
+    window.addEventListener(ev, () => {
+      if (ev === 'visibilitychange' && document.hidden) return;
+      beat();
+    });
+  });
   window.addEventListener('beforeunload', () => {
     try { navigator.sendBeacon('/api/bye', new Blob(['{}'], { type: 'application/json' })); } catch (e) {}
   });
@@ -2271,8 +2318,7 @@ function nameBoxHtml() {
   return '<div class="card pad" style="margin-bottom:14px"><div class="h3">' + ic('file') + '任务名称</div>'
     + '<input class="namebox" id="taskName" value="' + esc(TASK_NAME || dv) + '" '
     + 'oninput="TASK_NAME=this.value" placeholder="' + esc(dv) + '">'
-    + '<div class="tiny" style="margin-top:7px">默认「日期 + 任务类型」；同一天同一类型再建一个，'
-    + '会自动加序号 (2)、(3)。名字会作为任务目录名，别用 \\ / : * ? " &lt; &gt; | 这些字符。</div></div>';
+    + '</div>';
 }
 function injectNameBox() {
   const w = document.querySelector('#content .wrap');
@@ -2286,47 +2332,41 @@ function injectNameBox() {
 /* ---------- 新建页 ---------- */
 function accUploadHtml() {
   const inf = UP_INFO.acc;
-  const flow = inf.steps.map((s, i) =>
-    '<div class="fstep"><div><span class="fn">' + (i + 1) + '</span>'
-    + '<span class="ft">' + s[0] + '</span></div>'
-    + '<div class="fd">' + s[1] + '</div></div>').join('');
+  const flow = flowChips(inf);
   return '<div class="wrap upload-page acc-page" data-mode="acc">'
     + '<div class="phead"><div class="ptitle"><div class="pico">' + ic('target') + '</div>'
     + '<div><h1>人工评测' + aiTag('acc') + '</h1><span class="sub">' + inf.intro + '</span></div></div>'
     + '<div class="right"><button class="btn" onclick="goHome()">' + ic('back') + '返回</button></div></div>'
     + '<div class="card pad flowbox"><div class="h3">' + ic('chart')
-    + '运行流程 · <span class="fm">人工评测</span></div>'
-    + '<div class="flowline">' + flow + '</div>'
-    + '<div class="fnote">没有模型识别阶段：建好后马上就能开标，不占模型队列；抽样结果固定，关掉再开接着标。</div></div>'
+    + '运行流程</div>'
+    + '<div class="flowline chips">' + flow + '</div>'
+    + '</div>'
     + nameBoxHtml()
     + '<div class="card pad" style="margin-bottom:16px"><div class="h3">' + ic('file')
-    + ' 规则清单 <span class="tiny" style="font-weight:400">（每行一组：规则号 + Tab + 标签名称）</span></div>'
+    + ' 规则清单 <span class="tiny" style="font-weight:400"><span style="margin-left:6px">规则号 Tab 标签名称</span></div>'
     + '<textarea class="accrules" id="accRules" spellcheck="false" oninput="accRuleInput()" '
     + 'onkeydown="accTabKey(event)" placeholder="示例：&#10;EA001041002092101	动漫角色：派拉蒙全球：蓝精灵：蓝妹妹&#10;EA001041007090103	动漫角色：万代南梦宫：LoveLive!：高坂穗乃果"></textarea>'
-    + '<div class="acccnt"><span id="accRuleN">已识别：<b>0</b> 组</span>'
-    + '<span>上限 10 组，超出请分两批</span>'
+    + '<div class="acccnt"><span id="accRuleN"><b>0</b> / 10 组</span>'
     + '<span class="accpick">每组抽样 <select id="accTarget">'
     + '<option value="100" selected>100 张</option><option value="200">200 张</option>'
     + '<option value="300">300 张</option><option value="400">400 张</option>'
     + '<option value="500">500 张</option><option value="600">600 张</option></select></span></div>'
-    + '<div class="tiny" style="margin-top:8px">规则号会去「实验室命中规则集」里匹配；'
-    + '同一个规则号命中多行时，只随机抽其中一部分。</div></div>'
+    + '</div>'
     + '<div class="steps"><span>新建任务</span><span>›</span><b>人工评测</b><span>›</span><span>选择表格</span></div>'
     + '<div class="drop" id="drop"><div class="di">' + ic('upload') + '</div>'
-    + '<b>点击选择表格，或把文件拖到这里</b>'
-    + '<span>表里要有：图片URL、视频截帧URL、实验室命中规则集</span></div>'
+    + '<b>点击选择表格，或拖到这里</b>'
+    + '<span>图片URL / 视频截帧URL / 实验室命中规则集</span></div>'
     + '<div id="finfo">' + (SRC ? accFinfoHtml() : '') + '</div>'
     + '<div class="actbar"><button class="btn pri" id="btnGo"' + (SRC ? '' : ' disabled')
     + ' onclick="startTask()">' + ic('play') + '开始评测</button>'
-    + '<span class="tiny" id="goHint">' + (SRC ? '确认规则和抽样档位，开始后进入后台抽样' : '先选一个表格') + '</span></div></div>';
+    + '<span class="tiny" id="goHint">' + (SRC ? '' : '先选一个表格') + '</span></div></div>';
 }
 function accFinfoHtml() {
   const r = SRC || {};
   return '<div class="card pad finfo"><div class="h3">' + ic('file') + esc(r.name || '') + '</div>'
     + '<div class="frow"><span>格式 <b>' + esc(r.fmt || '') + '</b></span>'
     + '<span>数据行 <b>' + (r.total || 0) + '</b></span>'
-    + '<span>识别列 <b>图片URL / 视频截帧URL / 命中规则集</b></span></div>'
-    + '<div class="tiny" style="margin-top:10px">规则清单里填的规则号会去「实验室命中规则集」里匹配。</div></div>';
+    + '<span>识别列 <b>图片URL / 视频截帧URL / 命中规则集</b></span></div></div>';
 }
 function accPairs() {
   const el = $('accRules');
@@ -2345,7 +2385,7 @@ function accPairs() {
 function accRuleInput() {
   const n = accPairs().length, el = $('accRuleN');
   if (el) {
-    el.innerHTML = '已识别：<b>' + n + '</b> 组';
+    el.innerHTML = '<b>' + n + '</b> / 10 组';
     el.parentNode.classList.toggle('over', n > 10);
   }
   const b = $('btnGo');
@@ -2474,9 +2514,8 @@ function renderAccReview() {
   const marked = accMarked(), sampled = accSampled();
   const tn = $('tabRvN');
   if (tn) { tn.textContent = marked; tn.style.display = 'inline-block'; }
-  pane.innerHTML = '<div class="rvtip">' + ic('alert') + ' 按标签分组抽样。点缩略图看大图，'
-    + '灯箱里按 <b>1</b> 判正确、<b>2</b> 判错误，标完自动跳下一张；也可以直接在卡片上点按钮。<br>'
-    + '一组全部标完才能点底部的「评测完成」，完成前这一组不计入准确率。</div>'
+  pane.innerHTML = '<div class="rvtip">' + ic('alert') + ' 点图看大图，按 <b>1</b> 正确 / <b>2</b> 错误；'
+    + '整组标完才能「评测完成」</div>'
     + '<div class="rvtools"><div class="seg">'
     + AD.groups.map(g => '<button class="' + (AD.cur === g.gi ? 'on' : '') + '" onclick="accSetGroup(' + g.gi + ')">'
         + (g.gi + 1) + ' ' + esc(accShort(g.label)) + '</button>').join('')
@@ -2515,7 +2554,14 @@ function accCardHtml(g, it, i) {
     + '</div></div>';
 }
 function accFooterHtml(g) {
-  const all = (g.items || []).length > 0 && (g.items || []).every(x => x.anno);
+  const n = (g.items || []).length;
+  if (!n) {
+    return '<div class="acc-footer"><div class="acc-empty">'
+      + ic('check') + ' 这条规则没有命中数据，已自动视为完成</div>'
+      + '<input class="acc-remark" placeholder="问题备注（可选）" value="' + esc(g.remark || '') + '" '
+      + 'onchange="accRemark(' + g.gi + ',this.value)"></div>';
+  }
+  const all = (g.items || []).every(x => x.anno);
   return '<div class="acc-footer">'
     + '<input class="acc-remark" placeholder="问题备注（可选）" value="' + esc(g.remark || '') + '" '
     + 'onchange="accRemark(' + g.gi + ',this.value)">'
@@ -2619,6 +2665,13 @@ async function accFinish(gi) {
   renderAccReview();
   renderHead();
   loadTasks();
+  loadTask(false);          // 全部完成后状态要变成「已完成」，这里补拉一次详情
+  // 跳到下一个子任务的顶端，接着往下标
+  const nextGi = AD.cur;
+  if (nextGi >= 0) {
+    const sec = document.querySelector('.grp.acc[data-agi="' + nextGi + '"]');
+    if (sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   const acc = (AD.groups[gi].result || {}).accuracy || '';
   toast('「' + accShort(AD.groups[gi].label) + '」' + (wasDone ? '结果已更新' : '评测完成')
     + (acc ? '：准确率 ' + acc : ''));
@@ -2656,9 +2709,7 @@ function renderAccResult() {
     + '</tbody><tfoot><tr><td>合计（已完成 ' + done.length + ' 组）</td>'
     + '<td class="num">' + totalHit.toLocaleString() + '</td>'
     + '<td class="num">' + ev2 + '</td><td class="pct">' + all + '%</td><td>—</td></tr></tfoot></table></div>'
-    + '<div class="accnote">准确率 = 正确数 ÷ 已标数。命中数量是表里匹配该规则号的全部行数，'
-    + '评测数量只是抽样后实际标了几张，两个数含义不同。<br>'
-    + '汇总只在页面显示，不生成汇总表；需要留档时导出下面的明细或泛化包。</div></div>'
+    + '</div>'
     + '<div class="card pad" style="margin-bottom:14px"><div class="h3">' + ic('download') + '按需导出</div>'
     + '<div class="filecard" style="margin-bottom:12px"><div class="fileic" style="background:var(--acc-bg);color:var(--acc-d)">'
     + ic('file') + '</div><div class="filemeta"><div class="n">标注明细.xlsx</div>'
@@ -2668,7 +2719,7 @@ function renderAccResult() {
     + ic('file') + '</div><div class="filemeta"><div class="n">泛化数据包.csv</div>'
     + '<div class="d">已标注数据 + 未抽样的对比库，可直接喂给泛化脚本</div></div>'
     + '<button class="btn" onclick="accExport(\'generalize\')">' + ic('download') + '下载泛化包</button></div>'
-    + '<div class="accnote">不点就不会生成文件，不会占磁盘。</div></div>'
+    + '</div>'
     + '<div class="card pad"><div class="h3">' + ic('file') + '任务信息</div><div class="kv">'
     + [['任务类型', '人工评测'], ['任务状态', (AD.groups.length && accDoneGroups() === AD.groups.length) ? '已完成' : '待标注'],
        ['抽样档位', '每组 ' + AD.target + ' 张'], ['规则组数', AD.groups.length + ' 组'],

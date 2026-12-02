@@ -181,7 +181,8 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
 .hero p{font-size:13px;color:var(--tx2);margin:0 0 34px}
 .pick{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;width:100%}
 .pcard{width:310px;background:var(--card);border:1px solid var(--line);border-radius:10px;
-  padding:22px;cursor:pointer;text-align:left;transition:.18s;box-shadow:var(--shadow)}
+  padding:22px;cursor:pointer;text-align:left;transition:.18s;box-shadow:var(--shadow);
+  display:flex;flex-direction:column}
 .pcard:hover{border-color:var(--green-line);transform:translateY(-2px);
   box-shadow:0 10px 26px rgba(7,193,96,.12)}
 .pcard .picon{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;
@@ -190,8 +191,9 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
 .pcard.v .picon{background:var(--green-bg);color:var(--green-d)}
 .pcard.m .picon{background:var(--purple-bg);color:var(--purple)}
 .pcard b{font-size:15.5px;font-weight:600;display:block;margin-bottom:6px}
-.pcard p{font-size:12.5px;color:var(--tx2);line-height:1.75;margin:0 0 16px;min-height:44px}
-.pcard .go{font-size:12px;color:var(--green-d);display:flex;align-items:center;gap:4px}
+.pcard p{font-size:12.5px;color:var(--tx2);line-height:1.75;margin:0 0 16px;min-height:44px;flex:1}
+.pcard .go{font-size:12px;color:var(--green-d);display:flex;align-items:center;gap:4px;
+  margin-top:auto}
 .recent{margin-top:38px}
 .recent .card{padding:6px 0}
 .rrow{display:flex;align-items:center;gap:11px;padding:10px 18px;cursor:pointer}
@@ -767,6 +769,39 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
 .cvpanel .btn.pri{background:var(--acc);border-color:var(--acc)}
 .cvpanel .btn.pri:hover{filter:brightness(.94)}
 
+
+/* 快捷配置模型接口（要盖在创建任务面板上面）*/
+#keyMask{z-index:90}
+.keypanel{width:470px}
+.keybody{padding:16px 20px 6px}
+.kf{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.kf label{width:66px;flex:0 0 auto;font-size:12.5px;color:var(--tx2)}
+.kf input{flex:1;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--field);
+  color:var(--tx);padding:0 10px;font-size:12.5px;outline:none}
+.kf input:focus{border-color:var(--acc)}
+.kfnote{font-size:11px;color:var(--tx3);margin:2px 0 10px}
+
+
+/* 运行流程：图标步骤条 */
+.flowline.chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fchip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
+  background:var(--soft2);color:var(--tx2);font-size:12px;white-space:nowrap}
+.fchip i{font-style:normal;width:16px;height:16px;border-radius:50%;background:var(--accent);
+  color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center}
+.fcsep{color:var(--tx3);font-size:11px}
+
+
+/* 空命中子任务 / 断连提示 */
+.acc-empty{display:flex;align-items:center;gap:6px;color:var(--tx3);font-size:12px;padding:2px 0}
+.acc-empty .ic{width:14px;height:14px;color:var(--green-d)}
+.offline-bar{position:fixed;left:50%;top:10px;z-index:120;display:flex;align-items:center;gap:10px;
+  padding:9px 14px;border-radius:8px;background:var(--red-bg);color:var(--red-d);
+  border:1px solid var(--red-line);font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.12);
+  transform:translateX(-50%) translateY(-140%);transition:transform .2s}
+.offline-bar.on{transform:translateX(-50%) translateY(0)}
+.offline-bar button{border:0;background:var(--red-d);color:#fff;border-radius:5px;padding:4px 10px;
+  font-size:12px;cursor:pointer}
+
 </style>
 </head>
 <body>
@@ -819,7 +854,8 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
     <div class="pane-head">
       <div class="search">
         <svg><use href="#i-search"/></svg>
-        <input id="q" placeholder="搜索任务" oninput="renderPane()">
+        <input id="q" type="search" name="taskFilter" autocomplete="off"
+               autocapitalize="off" spellcheck="false" placeholder="搜索任务" oninput="renderPane()">
       </div>
     </div>
     <div class="pane-scroll" id="paneBody"></div>
@@ -830,6 +866,22 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
   <main class="main">
     <div class="content" id="content"></div>
   </main>
+</div>
+
+<div class="cvmask" id="keyMask" onclick="if(event.target===this)closeKeyDlg()">
+  <div class="cvpanel keypanel">
+    <div class="cvhead"><svg class="ic"><use href="#i-gear"/></svg><b>先配一下模型接口</b>
+      <button class="x" onclick="closeKeyDlg()">✕</button></div>
+    <div class="cvbody keybody">
+      <div class="kf"><label>接口地址</label><input id="kUrl" placeholder="https://.../v1/chat/completions"></div>
+      <div class="kf"><label>模型名</label><input id="kModel" placeholder="gpt-4.1"></div>
+      <div class="kf"><label>API Key</label><input id="kKey" type="password" placeholder="粘贴你的 Key"></div>
+      <div class="kfnote">Key 只存在本机，不写进结果文件；以后也能在左下角「设置」里改。</div>
+    </div>
+    <div class="cvfoot"><div class="sumtxt">保存后自动继续创建任务</div>
+      <div class="btns"><button class="btn" onclick="closeKeyDlg()">取消</button>
+      <button class="btn pri" id="kSave" onclick="saveKeyConfig()">保存并继续</button></div></div>
+  </div>
 </div>
 
 <div class="cvmask" id="cvMask" onclick="if(event.target===this)convClose()">
