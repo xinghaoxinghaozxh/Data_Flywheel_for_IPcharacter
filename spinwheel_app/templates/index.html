@@ -779,6 +779,7 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
 .kf input{flex:1;height:32px;border:1px solid var(--line);border-radius:6px;background:var(--field);
   color:var(--tx);padding:0 10px;font-size:12.5px;outline:none}
 .kf input:focus{border-color:var(--acc)}
+.kf input.masked{-webkit-text-security:disc}
 .kfnote{font-size:11px;color:var(--tx3);margin:2px 0 10px}
 
 
@@ -802,12 +803,44 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
 .offline-bar button{border:0;background:var(--red-d);color:#fff;border-radius:5px;padding:4px 10px;
   font-size:12px;cursor:pointer}
 
+
+/* 图片框宽 / 高各自独立（--thumbw / --thumbh）；卡片内边距 8px + 边框 1px，列宽要补回来 */
+.grid{grid-template-columns:repeat(auto-fill,calc(var(--thumbw,196px) + 18px));justify-content:start}
+.tw{height:var(--thumbh,138px)}
+.thumbctl{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);
+  border-radius:6px;background:var(--field);padding:1px 3px}
+.thumbctl em{font-style:normal;font-size:11px;color:var(--tx3);padding:0 2px 0 3px}
+.thumbctl button{width:22px;height:22px;border:0;background:transparent;color:var(--tx2);
+  cursor:pointer;font-size:13px;line-height:1;border-radius:4px}
+.thumbctl button:hover{background:var(--soft2);color:var(--tx)}
+.thumbctl input{width:48px;height:22px;border:1px solid var(--line);border-radius:4px;
+  background:var(--card);color:var(--tx);font-size:11.5px;text-align:center;padding:0 2px;
+  outline:none;-moz-appearance:textfield}
+.thumbctl input:focus{border-color:var(--acc)}
+.thumbctl input::-webkit-outer-spin-button,
+.thumbctl input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.thumbctl i{width:1px;height:14px;background:var(--line);margin:0 4px}
+.thumbctl .rst{font-size:12px;color:var(--tx3)}
+.btn.sm.flt{border-color:var(--green-line);color:var(--green-d);background:var(--green-bg)}
+.rvfilter{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px 12px;
+  margin:0 0 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.rvfilter .fl{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.rvfilter .fk{font-size:11.5px;color:var(--tx3)}
+.fchip{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);
+  background:var(--field);color:var(--tx3);cursor:pointer;user-select:none;max-width:190px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchip.on{background:var(--green-bg);border-color:var(--green-line);color:var(--green-d)}
+.fchip.k.on{background:var(--amber-bg);border-color:var(--amber-line);color:var(--amber-d)}
+.rvfilter .fr{margin-left:auto;font-size:11.5px;color:var(--tx3);cursor:pointer}
+.rvfilter .fr:hover{color:var(--tx)}
+
 </style>
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-wheel" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 7a5 5 0 1 0 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><path d="M17.5 2.5L21 6l-3.5 1.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.6V19l-3.6 2v-8.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v11H10l-4.5 3v-3H4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 10h8M8 13h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
   <symbol id="i-new" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
@@ -873,9 +906,10 @@ svg.ic{width:18px;height:18px;flex-shrink:0}
     <div class="cvhead"><svg class="ic"><use href="#i-gear"/></svg><b>先配一下模型接口</b>
       <button class="x" onclick="closeKeyDlg()">✕</button></div>
     <div class="cvbody keybody">
-      <div class="kf"><label>接口地址</label><input id="kUrl" placeholder="https://.../v1/chat/completions"></div>
-      <div class="kf"><label>模型名</label><input id="kModel" placeholder="gpt-4.1"></div>
-      <div class="kf"><label>API Key</label><input id="kKey" type="password" placeholder="粘贴你的 Key"></div>
+      <div class="kf"><label>接口地址</label><input id="kUrl" autocomplete="off" placeholder="https://.../v1/chat/completions"></div>
+      <div class="kf"><label>模型名</label><input id="kModel" autocomplete="off" placeholder="gpt-4.1"></div>
+      <div class="kf"><label>API Key</label><input id="kKey" type="text" class="masked" autocomplete="off"
+             placeholder="粘贴你的 Key"></div>
       <div class="kfnote">Key 只存在本机，不写进结果文件；以后也能在左下角「设置」里改。</div>
     </div>
     <div class="cvfoot"><div class="sumtxt">保存后自动继续创建任务</div>

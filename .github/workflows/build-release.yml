@@ -1,0 +1,95 @@
+name: 打包 Windows / macOS 安装包
+
+# 打一个 v 开头的标签（例如 v2026-12-17）推送后自动触发；
+# 也可以在 Actions 页面手动运行并填写版本标记。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '版本标记，例如 2026-12-17（不要带 v）'
+        required: false
+        default: 'manual'
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install flask requests pillow openpyxl xlrd yt-dlp certifi pyinstaller imageio-ffmpeg
+      - name: 打包 Windows 版
+        shell: bash
+        run: |
+          FF=$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+          echo "ffmpeg=$FF"
+          python build_release.py --ffmpeg "$FF" --platform win --tag "${TAG#v}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install flask requests pillow openpyxl xlrd yt-dlp certifi pyinstaller imageio-ffmpeg
+      - name: 打包 macOS 版
+        shell: bash
+        run: |
+          FF=$(python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())")
+          echo "ffmpeg=$FF"
+          python build_release.py --ffmpeg "$FF" --platform mac --tag "${TAG#v}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-macos
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: 查看产物
+        run: find artifacts -type f -printf '%p %k KB\n'
+      - name: 发布到 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.tag) || github.ref_name }}
+          name: 版权 IP 数据飞轮 ${{ env.TAG }}
+          body: |
+            可直接下载使用（每个包都自带视频截帧需要的 ffmpeg）。
+
+            | 系统 | 下载文件 | 打开方式 |
+            |---|---|---|
+            | Windows 10/11 | `版权IP数据飞轮-Windows-x64-*.zip` | 解压后双击 `版权IP数据飞轮.exe` |
+            | macOS（Apple 芯片 M1/M2/M3） | `版权IP数据飞轮-macOS-arm64-*.zip` | 解压后把 `版权IP数据飞轮.app` 拖进「应用程序」，首次右键→打开 |
+
+            macOS 首次打开如果提示「无法打开，因为来自身份不明的开发者」，右键点图标选「打开」即可（系统对未签名软件的正常提示）。
+
+            第一次打开软件后，点左下角「设置」填模型接口地址、模型名和 API Key。
+          files: artifacts/**/*.zip
+          generate_release_notes: false

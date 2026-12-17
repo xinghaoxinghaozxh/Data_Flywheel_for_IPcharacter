@@ -11,11 +11,76 @@ let UPLOAD_MODE = 'multi';    // verify | multi
 let SRC = null;               // 选中的文件信息
 let FILE_PICKED = false;
 let RV = { groups: [], total: 0, fixed: 0, mode: 'verify', token: '',
-           finalized: false, scope: 'all', loaded: false };
+           finalized: false, scope: 'all', loaded: false,
+           labels: null, kinds: ['正确', '错例', '无法判定'], fOpen: false };
 let RV_LOADING = false;
 let POLL = null, LIST_POLL = null, SAVE_T = null;
 
 const $ = id => document.getElementById(id);
+
+/* ---------- 图片框宽 / 高（所有标注页共用，两个值各自独立，记在本地） ---------- */
+const TW_MIN = 90, TW_MAX = 1000, TH_MIN = 70, TH_MAX = 1000, T_STEP = 20;
+let THUMB_W = 196, THUMB_H = 138;
+function clampNum(v, a, b) {
+  v = parseInt(v, 10);
+  if (isNaN(v)) return null;
+  return Math.max(a, Math.min(b, v));
+}
+try {
+  const _w = parseInt(localStorage.getItem('sp_thumb_w') || '', 10);
+  const _h = parseInt(localStorage.getItem('sp_thumb_h') || '', 10);
+  const _old = parseInt(localStorage.getItem('sp_thumb') || '', 10);   // 旧版只有一个等比值
+  if (_w) THUMB_W = clampNum(_w, TW_MIN, TW_MAX);
+  else if (_old) THUMB_W = clampNum(_old, TW_MIN, TW_MAX);
+  if (_h) THUMB_H = clampNum(_h, TH_MIN, TH_MAX);
+  else if (_old) THUMB_H = clampNum(Math.round(_old * .7), TH_MIN, TH_MAX);
+} catch (e) {}
+function thumbSave() {
+  try {
+    localStorage.setItem('sp_thumb_w', THUMB_W);
+    localStorage.setItem('sp_thumb_h', THUMB_H);
+  } catch (e) {}
+}
+function thumbApply() {
+  const rs = document.documentElement.style;
+  rs.setProperty('--thumbw', THUMB_W + 'px');
+  rs.setProperty('--thumbh', THUMB_H + 'px');
+  const w = $('thumbW'), h = $('thumbH');
+  if (w && document.activeElement !== w) w.value = THUMB_W;
+  if (h && document.activeElement !== h) h.value = THUMB_H;
+}
+function thumbStep(axis, d) {
+  if (axis === 'w') THUMB_W = clampNum(THUMB_W + d, TW_MIN, TW_MAX) || THUMB_W;
+  else THUMB_H = clampNum(THUMB_H + d, TH_MIN, TH_MAX) || THUMB_H;
+  thumbSave();
+  thumbApply();
+}
+function thumbSet(axis, v) {
+  const n = axis === 'w' ? clampNum(v, TW_MIN, TW_MAX) : clampNum(v, TH_MIN, TH_MAX);
+  if (!n) { thumbApply(); return; }          // 输入非法时把框内数字还原
+  if (axis === 'w') THUMB_W = n; else THUMB_H = n;
+  thumbSave();
+  thumbApply();
+}
+function thumbReset() {
+  THUMB_W = 196; THUMB_H = 138;
+  thumbSave();
+  thumbApply();
+}
+function thumbCtl() {
+  return '<span class="thumbctl" title="图片框的宽和高可以分别调整，也可以直接输入数值">'
+    + '<em>宽</em><button onclick="thumbStep(\'w\',-' + T_STEP + ')">−</button>'
+    + '<input id="thumbW" type="number" min="' + TW_MIN + '" max="' + TW_MAX + '" step="10"'
+    + ' value="' + THUMB_W + '" onchange="thumbSet(\'w\',this.value)" autocomplete="off">'
+    + '<button onclick="thumbStep(\'w\',' + T_STEP + ')">+</button>'
+    + '<i></i>'
+    + '<em>高</em><button onclick="thumbStep(\'h\',-' + T_STEP + ')">−</button>'
+    + '<input id="thumbH" type="number" min="' + TH_MIN + '" max="' + TH_MAX + '" step="10"'
+    + ' value="' + THUMB_H + '" onchange="thumbSet(\'h\',this.value)" autocomplete="off">'
+    + '<button onclick="thumbStep(\'h\',' + T_STEP + ')">+</button>'
+    + '<button class="rst" onclick="thumbReset()" title="恢复默认 196 × 138">↺</button>'
+    + '</span>';
+}
 const esc = s => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -482,7 +547,7 @@ function settingsHtml() {
     + '<div class="card pad setgroup"><div class="h3">' + ic('chat') + '模型接口</div>'
     + row('接口地址', '<input class="field" autocomplete="off" id="sUrl" placeholder="https://.../v1/chat/completions"' + ch + '>')
     + row('模型名', '<input class="field" autocomplete="off" id="sModel" placeholder="gpt-4.1"' + ch + '>')
-    + row('API Key', '<input class="field" autocomplete="off" type="password" id="sKey" placeholder="sk-..."' + ch + '>',
+    + row('API Key', '<input class="field" type="password" id="sKey" placeholder="sk-..."' + ch + '>',
           '只保存在内存里，关掉程序就没了，每次启动重新填；不会写到磁盘上。')
     + '</div>'
     + '<div class="card pad setgroup"><div class="h3">' + ic('sliders') + '运行参数</div>'
@@ -740,6 +805,7 @@ async function loadReview(force) {
     RV.token = d.token || '';
     RV.finalized = !!d.finalized;
     RV.loaded = true;
+    RV.labels = null; RV.kinds = ['正确', '错例', '无法判定']; RV.fOpen = false;
     renderReview();
   } finally {
     RV_LOADING = false;
@@ -749,12 +815,20 @@ function renderReview() {
   const pane = $('paneR');
   if (!pane) return;
   const multi = RV.mode === 'multi';
-  const tip = multi
-    ? '点标签片 <b>×</b> 删除、<b>↺</b> 恢复、<b>✎</b> 改名（同步同标签同名角色），漏识别的用底部补录'
-    : '点三个按钮改判定，改完写最终结果';
+  const KINDS = ['正确', '错例', '无法判定'];
   const n = $('tabRvN');
   if (n) { n.textContent = RV.total || ''; n.style.display = RV.total ? '' : 'none'; }
-  let html = '<div class="rvtip">' + tip + '</div>'
+
+  // 标签筛选：null 表示全选
+  const selLabels = RV.labels;
+  const shownG = RV.groups.filter(g => !selLabels || selLabels.has(g.label));
+  const kindOn = k => RV.kinds.indexOf(k) >= 0;
+  const filtering = (selLabels && selLabels.size !== RV.groups.length)
+    || (!multi && RV.kinds.length !== KINDS.length);
+
+  let html = (multi
+      ? '<div class="rvtip">点标签片 <b>×</b> 删除、<b>↺</b> 恢复、<b>✎</b> 改名（同步同标签同名角色），漏识别的用底部补录</div>'
+      : '')
     + '<div class="rvtools">'
     + '<span class="badge ' + (multi ? 'p' : 'g') + '">' + (multi ? '多角色标注' : '角色IP核验') + '</span>'
     + '<div class="seg"><button class="' + (RV.scope === 'all' ? 'on' : '') + '" onclick="setScope(\'all\')">全部 '
@@ -762,18 +836,39 @@ function renderReview() {
     + '" onclick="setScope(\'error\')">只看要复核的</button></div>'
     + '<span class="tiny">已改 <b id="rvFixed" style="color:var(--green-d)">' + RV.fixed + '</b> 张</span>'
     + '<span style="flex:1"></span>'
+    + thumbCtl()
+    + '<button class="btn sm' + (filtering ? ' flt' : '') + '" onclick="rvFilterOpen()"'
+    + ' title="按标签 / 判定筛选">' + ic('filter') + '筛选'
+    + (filtering ? ' ' + shownG.length + '/' + RV.groups.length : '') + '</button>'
     + '<button class="btn sm" onclick="expandAll(true)">全部展开</button>'
     + '<button class="btn sm" onclick="expandAll(false)">全部收起</button>'
     + '<button class="btn sm pri" onclick="finalizeReview()"'
     + (RV.finalized && RV.fixed === 0 ? ' disabled' : '') + '>'
     + ic('check') + (multi ? '写入最终结果列' : '写入最终结果') + '</button></div>';
-  if (!RV.groups.length) {
-    html += '<div class="empty">没有需要复核的图片</div>';
+
+  if (RV.fOpen) {
+    html += '<div class="rvfilter"><div class="fl"><span class="fk">标签</span>'
+      + RV.groups.map((g, i) => {
+        const on = !selLabels || selLabels.has(g.label);
+        return '<span class="fchip' + (on ? ' on' : '') + '" onclick="rvToggleLabel(' + i + ')"'
+          + ' title="' + esc(g.label) + '">' + esc(accShort(g.label)) + '</span>';
+      }).join('')
+      + '</div>'
+      + (multi ? '' : '<div class="fl"><span class="fk">判定</span>'
+        + KINDS.map(k => '<span class="fchip k' + (kindOn(k) ? ' on' : '') + '"'
+          + ' onclick="rvToggleKind(\'' + k + '\')">' + (k === '无法判定' ? '存疑' : k) + '</span>').join('')
+        + '</div>')
+      + '<span class="fr" onclick="rvResetFilter()">重置</span></div>';
+  }
+
+  if (!shownG.length) {
+    html += '<div class="empty">当前筛选下没有图片</div>';
   } else {
-    html += RV.groups.map((g, i) => {
-      const auto = multi
+    html += shownG.map(g => {
+      const i = RV.groups.indexOf(g);
+      const auto = RV.allOpen || (multi
         ? (g.cross > 0 || g.fixed > 0)
-        : (g['错例'] > 0 || g['无法判定'] > 0 || g.fixed > 0);
+        : (g['错例'] > 0 || g['无法判定'] > 0 || g.fixed > 0));
       return '<section class="grp' + (auto ? ' open' : '') + '" data-gi="' + i + '">'
         + '<div class="gh" onclick="toggleGroup(this)"><span class="gn">' + esc(g.label) + '</span>'
         + '<span class="gs">' + groupStat(g, multi) + '</span><span class="ar">▾</span></div>'
@@ -782,6 +877,25 @@ function renderReview() {
   }
   pane.innerHTML = html;
   pane.querySelectorAll('.grp.open').forEach(fillGroup);
+}
+function rvFilterOpen() { RV.fOpen = !RV.fOpen; renderReview(); }
+function rvToggleLabel(i) {
+  const g = RV.groups[i];
+  if (!g) return;
+  if (!RV.labels) RV.labels = new Set(RV.groups.map(x => x.label));
+  if (RV.labels.has(g.label)) RV.labels.delete(g.label); else RV.labels.add(g.label);
+  renderReview();
+}
+function rvToggleKind(k) {
+  const i = RV.kinds.indexOf(k);
+  if (i >= 0) RV.kinds.splice(i, 1); else RV.kinds.push(k);
+  renderReview();
+}
+function rvResetFilter() {
+  RV.labels = null;
+  RV.kinds = ['正确', '错例', '无法判定'];
+  RV.fOpen = false;
+  renderReview();
 }
 function groupStat(g, multi) {
   let h = '<i>' + g.total + ' 张</i>';
@@ -802,6 +916,7 @@ function toggleGroup(head) {
   if (sec.classList.contains('open')) fillGroup(sec);
 }
 function expandAll(on) {
+  RV.allOpen = !!on;          // 记住「全部展开」，筛选重绘时保持
   document.querySelectorAll('.grp').forEach(sec => {
     if (sec.classList.contains('open') !== on) {
       sec.classList.toggle('open', on);
@@ -814,7 +929,13 @@ function fillGroup(sec) {
   sec.dataset.filled = '1';
   const g = RV.groups[+sec.dataset.gi];
   if (!g) return;
-  sec.querySelector('.gb').innerHTML = '<div class="grid">' + g.items.map(cardHtml).join('') + '</div>';
+  let items = g.items || [];
+  if (RV.mode !== 'multi' && RV.kinds.length !== 3) {
+    items = items.filter(it => RV.kinds.indexOf(it.human || it.ai) >= 0);
+  }
+  sec.querySelector('.gb').innerHTML = items.length
+    ? '<div class="grid">' + items.map(cardHtml).join('') + '</div>'
+    : '<div class="empty" style="padding:16px">这个筛选下没有图片</div>';
 }
 function imgUrl(kind, row) {
   return '/api/' + kind + '?row=' + row + '&t=' + encodeURIComponent(RV.token)
@@ -868,7 +989,7 @@ function cardMulti(it) {
     + '<div class="rmeta" title="#' + it.row + (it.note ? ' · ' + esc(it.note) : '') + '">#'
     + it.row + (it.note ? ' · ' + esc(it.note) : '') + '</div>'
     + '<div class="chips">' + chipsHtml(it) + '</div>'
-    + '<div class="addbox"><input placeholder="补录角色，回车添加" '
+    + '<div class="addbox"><input autocomplete="off" placeholder="补录角色，回车添加" '
     + 'onkeydown="if(event.key===\'Enter\')doAdd(this,' + it.row + ')"></div></div>';
 }
 function imgFail(img) {
@@ -946,7 +1067,7 @@ function startRename(row, orig) {
   const span = chip.querySelector('i');
   if (chip.querySelector('input')) return;
   const cur = span.textContent.replace(/\*$/, '');
-  span.innerHTML = '<input class="rn" value="' + esc(cur) + '">';
+  span.innerHTML = '<input class="rn" autocomplete="off" value="' + esc(cur) + '">';
   const inp = span.querySelector('input');
   inp.focus(); inp.select();
   inp.onkeydown = ev => {
@@ -1193,7 +1314,7 @@ function frameUploadHtml() {
     + '<div class="inbar"><button class="btn sm" onclick="framePickTable()">' + ic('upload') + '导入表格</button>'
     + '<button class="btn sm ghost" onclick="frameClear()">清空</button>'
     + '<span class="cnt" id="lineCnt"></span></div>'
-    + '<textarea class="txtbox" id="txt" spellcheck="false" oninput="frameOnText(this)" '
+    + '<textarea class="txtbox" autocomplete="off" id="txt" spellcheck="false" oninput="frameOnText(this)" '
     + 'onkeydown="frameTabKey(event, this)" '
     + 'placeholder="动漫角色：东映：龙珠：孙悟空&#9;https://www.bilibili.com/video/BV..."></textarea>'
     + '<div class="txthint">每行：<b>标签名称</b> <code>Tab</code> <b>视频链接</b>，最多 50 行</div>'
@@ -1202,7 +1323,7 @@ function frameUploadHtml() {
     + '<div class="grpview" id="gview"></div></div>'
     + '<div class="actbar"><button class="btn pri" id="btnGo" onclick="startFrameTask()">'
     + ic('play') + inf.go + '</button>'
-    + '<span class="intbox">截帧间隔 <input type="number" id="fInterval" min="1" max="3600" value="'
+    + '<span class="intbox">截帧间隔 <input type="number" autocomplete="off" id="fInterval" min="1" max="3600" value="'
     + FRAME_INTERVAL + '"> 秒 / 帧</span>'
     + '<span class="tiny" id="goHint"></span></div>';
 }
@@ -1382,6 +1503,7 @@ function frameWallHtml() {
     + '" onclick="frameSetScope(\'sel\')">只看已选 ' + sn + '</button></div>'
     + '<span class="tiny">已选 <b id="selN" style="color:var(--blue)">' + sn + '</b> 张</span>'
     + '<span style="flex:1"></span>'
+    + thumbCtl()
     + '<button class="btn sm" onclick="frameSelAll(true)">全选</button>'
     + '<button class="btn sm" onclick="frameSelAll(false)">取消选择</button>'
     + '<button class="btn sm" onclick="frameExpandAll(true)">全部展开</button>'
@@ -1604,7 +1726,7 @@ function crawlUploadHtml() {
     + nameBoxHtml()
     + '<div class="card pad" style="margin-bottom:16px"><div class="h3">' + ic('search')
     + ' 角色清单 <span class="tiny" style="font-weight:400">（每行一个：角色名 | 作品名 | 原名）</span></div>'
-    + '<textarea class="clist" id="crawlRoles" spellcheck="false" oninput="crawlRoleInput()" '
+    + '<textarea class="clist" autocomplete="off" id="crawlRoles" spellcheck="false" oninput="crawlRoleInput()" '
     + 'placeholder="孙悟空 | 龙珠 | Son Goku&#10;艾莎 | 冰雪奇缘 | Elsa&#10;蓝妹妹 | 蓝精灵"></textarea>'
     + '<div class="clcnt"><span id="crawlRoleN"><b>0</b> / 50 角色</span>'
     + '<span class="accpick">每角色数量 <select id="crawlTarget" onchange="crawlTargetChange()">'
@@ -1757,11 +1879,11 @@ function crawlRenderKw() {
 function crawlKwRow(ri, ki, k) {
   const off = !crawlEngOn(k.eng);
   return '<div class="kwrow' + (off ? ' off' : '') + '">'
-    + '<input class="kw" value="' + esc(k.text) + '" oninput="crawlKwEdit(' + ri + ',' + ki + ',this.value)">'
+    + '<input class="kw" autocomplete="off" value="' + esc(k.text) + '" oninput="crawlKwEdit(' + ri + ',' + ki + ',this.value)">'
     + '<select onchange="crawlKwEng(' + ri + ',' + ki + ',this.value)">'
     + '<option value="baidu"' + (k.eng === 'baidu' ? ' selected' : '') + '>百度</option>'
     + '<option value="bing"' + (k.eng === 'bing' ? ' selected' : '') + '>必应</option></select>'
-    + '<input class="q" type="number" min="0" max="600" value="' + (+k.quota || 0) + '" '
+    + '<input class="q" type="number" autocomplete="off" min="0" max="600" value="' + (+k.quota || 0) + '" '
     + 'oninput="crawlKwQuota(' + ri + ',' + ki + ',this.value)">'
     + '<button class="del" title="删除这条" onclick="crawlKwDel(' + ri + ',' + ki + ')">×</button></div>';
 }
@@ -1911,6 +2033,7 @@ function renderCrawlWall() {
     + '<div class="rvtools"><span class="badge c">图片搜索下载</span>'
     + '<span class="tiny">已选 <b id="crawlSelN" style="color:var(--crawl-d)">' + CW.sel.size + '</b> 张</span>'
     + '<span style="flex:1"></span>'
+    + thumbCtl()
     + '<button class="btn sm" onclick="crawlSelAll(true)">全选</button>'
     + '<button class="btn sm" onclick="crawlSelAll(false)">取消选择</button>'
     + '<button class="btn sm danger" onclick="crawlAskDelete()">' + ic('trash') + '批量删除</button></div>';
@@ -2053,7 +2176,8 @@ async function convOpen() {
     toast('这个任务还没有评测数据', true);
     return;
   }
-  CONV.sel = {}; CONV.qty = {}; CONV.nameTouched = false; CONV.mode = 'verify';
+  CONV.sel = {}; CONV.qty = {}; CONV.nameTouched = false; CONV.name = '';
+  CONV.mode = 'verify';
   AD.groups.forEach((g, i) => { CONV.sel[i] = true; CONV.qty[i] = 800; });
   $('cvMask').classList.add('on');
   convRender();
@@ -2063,10 +2187,7 @@ function convClose() { $('cvMask').classList.remove('on'); }
 function convSetMode(m) {
   if (CONV.mode === m) return;
   CONV.mode = m;
-  if (!CONV.nameTouched) {
-    const el = $('cvName');
-    if (el) el.value = convDefaultName();
-  }
+  if (!CONV.nameTouched) CONV.name = '';   // 没改过名字就跟着类型走默认名
   convRender();
 }
 function convTotal() {
@@ -2132,21 +2253,21 @@ function convRender() {
       + (multi ? '（正确 ' + s.ok + '）'
         : '（错误 ' + s.err + ' + 无标记 ' + s.unmarked + '）' + (over ? ' · 实际取 ' + av : ''))
       + '</span>'
-      + (multi ? '' : '<input class="q" type="number" min="0" max="' + av + '" value="'
+      + (multi ? '' : '<input class="q" type="number" autocomplete="off" min="0" max="' + av + '" value="'
         + (CONV.qty[i] || 0) + '" onclick="event.stopPropagation()" '
         + 'oninput="convQty(' + i + ',this.value)">')
       + '</div>';
   }).join('');
 
+  // 用户改过名字就原样回填，别让重绘把输入冲掉
+  const nameVal = CONV.nameTouched ? (CONV.name || '') : convDefaultName();
   $('cvBody').innerHTML = seg
     + '<div class="cvrowline"><span class="lb">任务名称</span>'
-    + '<input class="cvname" id="cvName" value="' + esc(convDefaultName()) + '" '
-    + 'oninput="CONV.nameTouched=true" placeholder="留空自动命名"></div>'
-    + '<div class="cvsec"><b>本次人工评测结果</b>'
-    + '<span>准确率 = 正确 ÷ 已标；「无标记」= 命中但没标过的数据</span></div>'
+    + '<input class="cvname" id="cvName" autocomplete="off" value="' + esc(nameVal) + '" '
+    + 'oninput="CONV.nameTouched=true;CONV.name=this.value" placeholder="留空自动命名"></div>'
+    + '<div class="cvsec"><b>本次人工评测结果</b></div>'
     + sum
     + '<div class="cvsec" style="margin-top:16px"><b>选择标签</b>'
-    + '<span>默认全选；勾掉的不参与新任务</span>'
     + '<span style="margin-left:auto" class="cvctools">'
     + '<a onclick="convAll(true)">全选</a><span>·</span>'
     + '<a onclick="convAll(false)">全不选</a></span></div>'
@@ -2197,9 +2318,12 @@ async function convCreate() {
   if (btn) { btn.disabled = true; btn.textContent = '正在创建…'; }
   const r = await jpost('/api/eval/convert',
     { task: CUR, mode: CONV.mode, name: name, picks: picks });
-  if (btn) { btn.disabled = false; }
-  if (!r.ok && r.need_key) { openKeyDlg(); return; }
-  if (!r.ok) { toast(r.msg || '创建失败', true); return; }
+  if (!r.ok) {
+    convUpdateFoot();                     // 重画底部，按钮回到「创建任务」
+    if (r.need_key) { openKeyDlg(); return; }
+    toast(r.msg || '创建失败', true);
+    return;
+  }
   convClose();
   toast('已创建「' + r.id + '」· ' + (r.total || 0).toLocaleString() + ' 条，可在左侧任务列表查看');
   loadTasks();
@@ -2254,6 +2378,7 @@ function showOffline(on) {
 
 /* ---------------- 启动 ---------------- */
 (async function init() {
+  thumbApply();
   const qEl = $('q');
   if (qEl) qEl.value = '';       // 浏览器偶尔会恢复上次输入，这里清一下
   $('fileIn').onchange = () => {
@@ -2264,15 +2389,8 @@ function showOffline(on) {
     else uploadFile(f);
   };
   await loadTasks();
-  if (!TASKS.length) { show('home'); }
-  else {
-    let last = '';
-    try { last = localStorage.getItem('sp_last_task') || ''; } catch (e) {}
-    const pick = TASKS.find(t => t.id === last)
-      || TASKS.find(t => t.status === 'running' || t.status === 'queued')
-      || TASKS[0];
-    openTask(pick.id);
-  }
+  // 每次打开都先到首页，不再自动跳进上次的任务
+  goHome();
   if (!LIST_POLL) LIST_POLL = setInterval(() => loadTasks(), 6000);
   const beat = () => fetch('/api/status',
     { headers: CUR ? { 'X-Task-Id': encodeURIComponent(CUR) } : {} })
@@ -2316,7 +2434,7 @@ function todayStr() {
 function nameBoxHtml() {
   const dv = todayStr() + ' ' + (MODE_CN[UPLOAD_MODE] || '');
   return '<div class="card pad" style="margin-bottom:14px"><div class="h3">' + ic('file') + '任务名称</div>'
-    + '<input class="namebox" id="taskName" value="' + esc(TASK_NAME || dv) + '" '
+    + '<input class="namebox" autocomplete="off" id="taskName" value="' + esc(TASK_NAME || dv) + '" '
     + 'oninput="TASK_NAME=this.value" placeholder="' + esc(dv) + '">'
     + '</div>';
 }
@@ -2344,7 +2462,7 @@ function accUploadHtml() {
     + nameBoxHtml()
     + '<div class="card pad" style="margin-bottom:16px"><div class="h3">' + ic('file')
     + ' 规则清单 <span class="tiny" style="font-weight:400"><span style="margin-left:6px">规则号 Tab 标签名称</span></div>'
-    + '<textarea class="accrules" id="accRules" spellcheck="false" oninput="accRuleInput()" '
+    + '<textarea class="accrules" autocomplete="off" id="accRules" spellcheck="false" oninput="accRuleInput()" '
     + 'onkeydown="accTabKey(event)" placeholder="示例：&#10;EA001041002092101	动漫角色：派拉蒙全球：蓝精灵：蓝妹妹&#10;EA001041007090103	动漫角色：万代南梦宫：LoveLive!：高坂穗乃果"></textarea>'
     + '<div class="acccnt"><span id="accRuleN"><b>0</b> / 10 组</span>'
     + '<span class="accpick">每组抽样 <select id="accTarget">'
@@ -2521,6 +2639,7 @@ function renderAccReview() {
         + (g.gi + 1) + ' ' + esc(accShort(g.label)) + '</button>').join('')
     + '</div><span class="tiny">已标 <b id="accTot">' + marked + '</b> / ' + sampled + ' 张</span>'
     + '<span style="flex:1"></span>'
+    + thumbCtl()
     + '<span class="tiny">备注 / 完成在每组底部</span></div>'
     + AD.groups.map(g => accGroupHtml(g)).join('');
 }
@@ -2558,12 +2677,12 @@ function accFooterHtml(g) {
   if (!n) {
     return '<div class="acc-footer"><div class="acc-empty">'
       + ic('check') + ' 这条规则没有命中数据，已自动视为完成</div>'
-      + '<input class="acc-remark" placeholder="问题备注（可选）" value="' + esc(g.remark || '') + '" '
+      + '<input class="acc-remark" autocomplete="off" placeholder="问题备注（可选）" value="' + esc(g.remark || '') + '" '
       + 'onchange="accRemark(' + g.gi + ',this.value)"></div>';
   }
   const all = (g.items || []).every(x => x.anno);
   return '<div class="acc-footer">'
-    + '<input class="acc-remark" placeholder="问题备注（可选）" value="' + esc(g.remark || '') + '" '
+    + '<input class="acc-remark" autocomplete="off" placeholder="问题备注（可选）" value="' + esc(g.remark || '') + '" '
     + 'onchange="accRemark(' + g.gi + ',this.value)">'
     + '<div class="acc-fbtns">'
     + '<button class="acc-batch ok" onclick="accBatch(' + g.gi + ',\'correct\')">未标注批量正确</button>'
