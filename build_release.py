@@ -23,6 +23,14 @@ import sys
 import time
 import zipfile
 
+# CI（尤其 Windows runner）的控制台默认是 cp1252，打印中文会直接抛 UnicodeEncodeError。
+# 强制 UTF-8，保证脚本在 Windows / macOS 上行为一致。
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 W = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(W, "spinwheel_app")
 DIST = os.path.join(W, "dist")
