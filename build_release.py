@@ -147,7 +147,9 @@ def main():
 
     # 打 zip
     os.makedirs(DIST, exist_ok=True)
-    zip_name = "版权IP数据飞轮-%s-%s.zip" % (plat_label, args.tag)
+    # 文件名用纯 ASCII：GitHub Actions 的 artifact 上传/下载对中文文件名处理不稳定，
+    # 之前「版权IP数据飞轮-...」被截成了「IP.-...」。平台的说明放在 Release 文案里即可。
+    zip_name = "DataFlywheel-%s-%s.zip" % (plat_label, args.tag)
     zip_path = os.path.join(DIST, zip_name)
     if os.path.exists(zip_path):
         os.remove(zip_path)

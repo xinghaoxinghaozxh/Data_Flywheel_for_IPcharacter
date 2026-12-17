@@ -10,8 +10,8 @@
 
 | 系统 | 下载文件 | 打开方式 |
 |---|---|---|
-| Windows 10/11 | `版权IP数据飞轮-Windows-x64-*.zip` | 解压后双击 `版权IP数据飞轮.exe`，整个文件夹一起用，不要只拷 exe |
-| macOS（Apple 芯片 M1/M2/M3） | `版权IP数据飞轮-macOS-arm64-*.zip` | 解压后把 `版权IP数据飞轮.app` 拖进「应用程序」，首次右键→打开 |
+| Windows 10/11 | `DataFlywheel-Windows-x64-*.zip` | 解压后双击 `版权IP数据飞轮.exe`，整个文件夹一起用，不要只拷 exe |
+| macOS（Apple 芯片 M1/M2/M3） | `DataFlywheel-macOS-arm64-*.zip` | 解压后把 `版权IP数据飞轮.app` 拖进「应用程序」，首次右键→打开 |
 
 第一次打开软件后，点左下角「设置」填模型接口地址、模型名和 API Key。
 

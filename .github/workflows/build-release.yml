@@ -85,8 +85,8 @@ jobs:
 
             | 系统 | 下载文件 | 打开方式 |
             |---|---|---|
-            | Windows 10/11 | `版权IP数据飞轮-Windows-x64-*.zip` | 解压后双击 `版权IP数据飞轮.exe` |
-            | macOS（Apple 芯片 M1/M2/M3） | `版权IP数据飞轮-macOS-arm64-*.zip` | 解压后把 `版权IP数据飞轮.app` 拖进「应用程序」，首次右键→打开 |
+            | Windows 10/11 | `DataFlywheel-Windows-x64-*.zip` | 解压后双击 `版权IP数据飞轮.exe` |
+            | macOS（Apple 芯片 M1/M2/M3） | `DataFlywheel-macOS-arm64-*.zip` | 解压后把 `版权IP数据飞轮.app` 拖进「应用程序」，首次右键→打开 |
 
             macOS 首次打开如果提示「无法打开，因为来自身份不明的开发者」，右键点图标选「打开」即可（系统对未签名软件的正常提示）。
 
