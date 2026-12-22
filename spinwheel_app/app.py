@@ -1892,6 +1892,7 @@ def create_task(mode, src_path, extra=None, name=None):
         t.eval.update({
             "pairs": (extra or {}).get("acc_pairs") or [],
             "target": (extra or {}).get("acc_target") or 100,
+            "ks_first": bool((extra or {}).get("acc_ks_first")),
             "stage": "parsing",
         })
         t.state.update({"stage": "parsing", "message": "准备中"})
@@ -3069,7 +3070,8 @@ def api_start():
             return jsonify({"ok": False, "msg": "表格文件不存在"})
         try:
             t = create_task("acc", sheet, name=name,
-                            extra={"acc_pairs": clean, "acc_target": target})
+                            extra={"acc_pairs": clean, "acc_target": target,
+                                   "acc_ks_first": bool(d.get("ks_first"))})
         except ValueError as e:
             return jsonify({"ok": False, "msg": str(e)})
         except PermissionError:
@@ -4449,9 +4451,19 @@ ACC_TARGET_MIN = 100
 ACC_TARGET_MAX = 600
 ACC_PROBE_WORKERS = 8
 ACC_PROBE_TIMEOUT = 5
+# 表格里的空值写法（统一当没有值）
+ACC_NULLS = {"", "null", "none", "nan", "nil", "n/a", "na", "-", "--",
+            "undefined", "空"}
 
 _ACC_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                          "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"}
+
+
+def _acc_clean(v):
+    """CSV 里的空值常被写成字面量 NULL / null / NaN，不能当 URL 用（真踩过：
+    图片URL=NULL 时 url 会变成字符串 "NULL"，把视频截帧URL 整列吃掉）。"""
+    s = (v or "").strip()
+    return "" if s.lower() in ACC_NULLS else s
 
 
 def read_eval_sheet(path):
@@ -4488,6 +4500,8 @@ def read_eval_sheet(path):
                  ("截帧", "视频"))
     i_rule = pick({"实验室命中规则集", "命中规则集", "实验室命中规则"},
                   ("命中规则", "规则集"))
+    i_cos = pick({"cosurl", "cos链接", "cos地址", "cos"}, ("cos",))
+    i_comp = pick({"公司名称", "公司", "公司名", "客户名称"}, ("公司名称", "公司"))
     if i_img < 0 and i_vid < 0:
         raise ValueError("找不到图片列：表里要有「图片URL」或「视频截帧URL」")
     if i_rule < 0:
@@ -4497,12 +4511,21 @@ def read_eval_sheet(path):
     for idx, r in enumerate(all_rows[1:], start=2):
         def cell(i):
             return _cell_str(r[i]) if 0 <= i < len(r) else ""
-        img, vid = cell(i_img), cell(i_vid)
-        url = img or vid
+        img, vid = _acc_clean(cell(i_img)), _acc_clean(cell(i_vid))
+        cos = _acc_clean(cell(i_cos))
+        comp = _acc_clean(cell(i_comp))
+        # 快手的图片URL 是带签名的临时地址（很快失效），直接改用 cosUrl；
+        # 其他公司仍按原逻辑：图片URL → 视频截帧URL，不碰 cosUrl。
+        ks = "快手" in comp
+        if ks and cos:
+            url, from_cos = cos, True
+        else:
+            url, from_cos = (img or vid), False
         rule_set = cell(i_rule)
         if not url and not rule_set:
             continue
-        rows.append({"row": idx, "url": url, "rule_set": rule_set})
+        rows.append({"row": idx, "url": url, "rule_set": rule_set,
+                     "company": comp, "ks": ks, "cos": from_cos})
     if not rows:
         raise ValueError("表格里没有数据行")
     return rows
@@ -4535,6 +4558,14 @@ def _acc_probe(url):
         return False
 
 
+def _acc_probe_row(r):
+    """快手行已经直接取了 cosUrl，不再探图（按需求：不验证 cosUrl 有效性）；
+    其余行照旧探一遍图片能不能拿到。"""
+    if r.get("cos"):
+        return True
+    return _acc_probe(r["url"])
+
+
 def _acc_sample_path(t):
     return os.path.join(t.root, ACC_SAMPLE_NAME)
 
@@ -4554,6 +4585,8 @@ def _acc_save_sample(t):
         "target": ev.get("target") or 100,
         "groups": ev.get("groups") or [],
         "probe_fail": ev.get("probe_fail") or 0,
+        "ks_cos": ev.get("ks_cos") or 0,
+        "ks_first": bool(ev.get("ks_first")),
     }
     tmp = _acc_sample_path(t) + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -4603,6 +4636,9 @@ def _acc_load(t):
     ev["pairs"] = data.get("pairs") or []
     ev["target"] = data.get("target") or 100
     ev["probe_fail"] = data.get("probe_fail") or 0
+    ev["ks_cos"] = data.get("ks_cos") or 0
+    if data.get("ks_first"):
+        ev["ks_first"] = True
     groups = data.get("groups") or []
     for g in groups:
         g.setdefault("items", [])
@@ -4676,7 +4712,8 @@ def _acc_load(t):
         "done": sum(1 for g in groups for it in g["items"] if it.get("anno")),
         "summary": {"组数": len(groups),
                     "完成组": sum(1 for g in groups if g.get("done")),
-                    "图片失败": ev.get("probe_fail") or 0},
+                    "图片失败": ev.get("probe_fail") or 0,
+                    "快手cosUrl": ev.get("ks_cos") or 0},
     })
     return True
 
@@ -4707,6 +4744,8 @@ def _acc_prepare(t):
 
         groups = []
         probe_done = probe_total = probe_fail = 0
+        ks_cos = 0
+        ks_first = bool(ev.get("ks_first") or t.meta.get("acc_ks_first"))
 
         for gi, p in enumerate(pairs):
             if t.cancel["flag"] or t.cancel["event"].is_set():
@@ -4719,26 +4758,38 @@ def _acc_prepare(t):
             picked, pool = [], []
             sampled_rows = set()
             rest = list(matched)
-            random.shuffle(rest)
+            if ks_first:
+                # 快手优先：先把快手的行抽完，不够再抽其他公司（两段各自打乱）
+                ks_rows = [r for r in rest if r.get("ks")]
+                ot_rows = [r for r in rest if not r.get("ks")]
+                random.shuffle(ks_rows)
+                random.shuffle(ot_rows)
+                rest = ks_rows + ot_rows
+            else:
+                random.shuffle(rest)
             while len(picked) < want and rest:
                 batch = rest[:16]
                 rest = rest[16:]
-                probe_total += len(batch)
+                probe_total += sum(1 for b in batch if not b.get("cos"))
                 with ThreadPoolExecutor(max_workers=ACC_PROBE_WORKERS) as ex:
-                    oks = list(ex.map(lambda b: _acc_probe(b["url"]), batch))
+                    oks = list(ex.map(_acc_probe_row, batch))
                 for b, ok in zip(batch, oks):
-                    probe_done += 1
+                    if not b.get("cos"):
+                        probe_done += 1
                     if ok and len(picked) < want:
                         picked.append({"row": b["row"], "url": b["url"], "anno": None})
                         sampled_rows.add(b["row"])
+                        if b.get("cos"):
+                            ks_cos += 1
                     elif not ok:
                         probe_fail += 1
                 ev["probe_done"] = probe_done
                 ev["probe_total"] = probe_total
                 ev["probe_fail"] = probe_fail
                 t.state.update({
-                    "message": "第 %d/%d 组：已探 %d 张，成功 %d 张"
-                               % (gi + 1, len(pairs), probe_done, len(picked)),
+                    "message": "第 %d/%d 组：已探 %d 张，成功 %d 张%s"
+                               % (gi + 1, len(pairs), probe_done, len(picked),
+                                  "（快手优先）" if ks_first else ""),
                     "total": probe_done,
                 })
 
@@ -4760,6 +4811,7 @@ def _acc_prepare(t):
 
         ev["groups"] = groups
         ev["probe_fail"] = probe_fail
+        ev["ks_cos"] = ks_cos
         ev["stage"] = "ready"
         ev["error"] = ""          # 首次 _acc_load 失败时留下的提示要清掉
         _acc_save_sample(t)
@@ -4775,7 +4827,8 @@ def _acc_prepare(t):
                         else "抽样完成，可以开始标注"),
             "total": sampled,
             "done": 0,
-            "summary": {"组数": len(groups), "完成组": done_groups, "图片失败": probe_fail},
+            "summary": {"组数": len(groups), "完成组": done_groups, "图片失败": probe_fail,
+                        "快手cosUrl": ks_cos},
         })
         t.meta.update({"status": "done" if all_done else "ready",
                        "stage": "ready",
@@ -4785,8 +4838,10 @@ def _acc_prepare(t):
             t.meta["finished_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
         _save_meta(t)
         try:
-            log("抽样完成：%d 组 / %d 张，探图失败 %d 张（已自动补抽）"
-                % (len(groups), sampled, probe_fail), "ok")
+            log("抽样完成：%d 组 / %d 张，探图失败 %d 张（已自动补抽）%s"
+                % (len(groups), sampled, probe_fail,
+                   "；快手 cosUrl 直取 %d 张%s" % (ks_cos, "（快手优先）" if ks_first else "")
+                   if ks_cos else ""), "ok")
         except Exception:
             pass
     except InterruptedError:

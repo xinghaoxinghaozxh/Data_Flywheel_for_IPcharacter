@@ -507,7 +507,8 @@ async function startTask() {
     }
     const r0 = await jpost('/api/start', {
       mode: 'acc', path: SRC.path, name: (TASK_NAME || '').trim(),
-      pairs: pairs, target: parseInt(($('accTarget') || {}).value || '100', 10) || 100
+      pairs: pairs, target: parseInt(($('accTarget') || {}).value || '100', 10) || 100,
+      ks_first: !!($('accKsFirst') || {}).checked
     });
     if (!r0.ok) {
       toast(r0.msg || '建任务失败', true);
@@ -2465,6 +2466,8 @@ function accUploadHtml() {
     + '<textarea class="accrules" autocomplete="off" id="accRules" spellcheck="false" oninput="accRuleInput()" '
     + 'onkeydown="accTabKey(event)" placeholder="示例：&#10;EA001041002092101	动漫角色：派拉蒙全球：蓝精灵：蓝妹妹&#10;EA001041007090103	动漫角色：万代南梦宫：LoveLive!：高坂穗乃果"></textarea>'
     + '<div class="acccnt"><span id="accRuleN"><b>0</b> / 10 组</span>'
+    + '<label class="accks" title="勾选后每组先抽公司为快手的数据，抽不够再抽其他公司">'
+    + '<input type="checkbox" id="accKsFirst" autocomplete="off">快手优先</label>'
     + '<span class="accpick">每组抽样 <select id="accTarget">'
     + '<option value="100" selected>100 张</option><option value="200">200 张</option>'
     + '<option value="300">300 张</option><option value="400">400 张</option>'
@@ -2473,7 +2476,7 @@ function accUploadHtml() {
     + '<div class="steps"><span>新建任务</span><span>›</span><b>人工评测</b><span>›</span><span>选择表格</span></div>'
     + '<div class="drop" id="drop"><div class="di">' + ic('upload') + '</div>'
     + '<b>点击选择表格，或拖到这里</b>'
-    + '<span>图片URL / 视频截帧URL / 实验室命中规则集</span></div>'
+    + '<span>图片URL / 视频截帧URL / 实验室命中规则集（快手行自动取 cosUrl）</span></div>'
     + '<div id="finfo">' + (SRC ? accFinfoHtml() : '') + '</div>'
     + '<div class="actbar"><button class="btn pri" id="btnGo"' + (SRC ? '' : ' disabled')
     + ' onclick="startTask()">' + ic('play') + '开始评测</button>'
