@@ -4514,7 +4514,7 @@ def read_eval_sheet(path):
         img, vid = _acc_clean(cell(i_img)), _acc_clean(cell(i_vid))
         cos = _acc_clean(cell(i_cos))
         comp = _acc_clean(cell(i_comp))
-        # 快手的图片URL 是带签名的临时地址（很快失效），直接改用 cosUrl；
+        # 快手的图片URL 是带签名的临时地址（很快失效），改用 cosUrl 并在抽样时探活；
         # 其他公司仍按原逻辑：图片URL → 视频截帧URL，不碰 cosUrl。
         ks = "快手" in comp
         if ks and cos:
@@ -4559,10 +4559,7 @@ def _acc_probe(url):
 
 
 def _acc_probe_row(r):
-    """快手行已经直接取了 cosUrl，不再探图（按需求：不验证 cosUrl 有效性）；
-    其余行照旧探一遍图片能不能拿到。"""
-    if r.get("cos"):
-        return True
+    """所有行都探活一遍（含快手 cosUrl），失效的剔除并继续补抽。"""
     return _acc_probe(r["url"])
 
 
@@ -4770,12 +4767,11 @@ def _acc_prepare(t):
             while len(picked) < want and rest:
                 batch = rest[:16]
                 rest = rest[16:]
-                probe_total += sum(1 for b in batch if not b.get("cos"))
+                probe_total += len(batch)
                 with ThreadPoolExecutor(max_workers=ACC_PROBE_WORKERS) as ex:
                     oks = list(ex.map(_acc_probe_row, batch))
                 for b, ok in zip(batch, oks):
-                    if not b.get("cos"):
-                        probe_done += 1
+                    probe_done += 1
                     if ok and len(picked) < want:
                         picked.append({"row": b["row"], "url": b["url"], "anno": None})
                         sampled_rows.add(b["row"])
